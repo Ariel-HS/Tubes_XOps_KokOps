@@ -1,0 +1,22 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kokops-frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kokops-frontend
+  template:
+    metadata:
+      labels:
+        app: kokops-frontend
+    spec:
+      imagePullSecrets:
+        - name: gitlab-registry-secret
+      containers:
+        - name: frontend
+          image: gitlab.informatika.org:4567/xops-group-5/kokops/frontend:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 80

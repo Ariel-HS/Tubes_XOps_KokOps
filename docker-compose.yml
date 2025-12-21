@@ -1,0 +1,223 @@
+services:
+  # =================================================================
+  # INFRASTRUCTURE
+  # =================================================================
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.3
+    container_name: kokops-zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "2181"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - kokops-network
+
+  kafka:
+    image: confluentinc/cp-kafka:7.5.3
+    container_name: kokops-kafka
+    depends_on:
+      zookeeper:
+        condition: service_healthy
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_LOG_RETENTION_HOURS: 24
+    ports:
+      - "29092:29092"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "kafka-broker-api-versions",
+          "--bootstrap-server",
+          "localhost:9092",
+        ]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+    networks:
+      - kokops-network
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: kokops-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-kokops}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kokops_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-kokops}
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kokops"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - kokops-network
+
+  # =================================================================
+  # APPLICATIONS
+  # =================================================================
+
+  ingestion-service:
+    build:
+      context: ./src/ingestion-service
+      dockerfile: Dockerfile
+    container_name: kokops-ingestion
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8002"
+      SERVICE_NAME: "ingestion-service"
+      KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+      KAFKA_TOPIC: "btc-ticks"
+      COINBASE_WS_URL: "wss://ws-feed.exchange.coinbase.com"
+      COINBASE_PRODUCT_IDS: "BTC-USD"
+    ports:
+      - "8002:8002"
+    networks:
+      - kokops-network
+    restart: unless-stopped
+
+  processing-service:
+    build:
+      context: ./src/processing-service
+      dockerfile: Dockerfile
+    container_name: kokops-processing
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8003"
+      SERVICE_NAME: "processing-service"
+      KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+      KAFKA_TOPIC: "btc-ticks"
+      KAFKA_CONSUMER_GROUP: "processing-group"
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-kokops}:${POSTGRES_PASSWORD:-kokops_dev}@postgres:5432/${POSTGRES_DB:-kokops}"
+      OHLC_INTERVAL_SECONDS: "60"
+      OHLC_FLUSH_INTERVAL_SECONDS: "10"
+    ports:
+      - "8003:8003"
+    networks:
+      - kokops-network
+    restart: unless-stopped
+
+  inference-service:
+    build:
+      context: ./src/inference-service
+      dockerfile: Dockerfile
+    container_name: kokops-inference
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8001"
+      SERVICE_NAME: "inference-service"
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-kokops}:${POSTGRES_PASSWORD:-kokops_dev}@postgres:5432/${POSTGRES_DB:-kokops}"
+      SMA_SHORT_WINDOW: "5"
+      SMA_LONG_WINDOW: "20"
+      MIN_CANDLES_REQUIRED: "20"
+      DEFAULT_PRODUCT_ID: "BTC-USD"
+    ports:
+      - "8001:8001"
+    networks:
+      - kokops-network
+    restart: unless-stopped
+
+  # Kafka UI for debugging (optional)
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kokops-kafka-ui
+    depends_on:
+      - kafka
+    environment:
+      KAFKA_CLUSTERS_0_NAME: kokops-local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+    ports:
+      - "8080:8080"
+    networks:
+      - kokops-network
+
+  # Apache Superset for OHLC visualization
+  superset:
+    image: apache/superset:3.1.0
+    container_name: kokops-superset
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Admin credentials
+      SUPERSET_ADMIN_USERNAME: ${SUPERSET_ADMIN_USERNAME:-admin}
+      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD:-admin}
+      SUPERSET_ADMIN_EMAIL: ${SUPERSET_ADMIN_EMAIL:-admin@kokops.local}
+      # Database for Superset metadata
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:-kokops_superset_secret_key_change_me}
+      # Enable embedding
+      SUPERSET_FEATURE_FLAGS: '{"EMBEDDABLE_CHARTS": true, "EMBEDDED_SUPERSET": true}'
+      # CORS for frontend embedding
+      ENABLE_CORS: "true"
+      CORS_OPTIONS: '{"supports_credentials": true, "allow_headers": ["*"], "resources": ["/*"], "origins": ["*"]}'
+    ports:
+      - "8088:8088"
+    volumes:
+      - superset-data:/app/superset_home
+      - ./docker/superset/superset_config.py:/app/pythonpath/superset_config.py
+    networks:
+      - kokops-network
+    command: >
+      /bin/bash -c "
+        superset db upgrade &&
+        superset fab create-admin --username admin --firstname Admin --lastname User --email admin@kokops.local --password admin || true &&
+        superset init &&
+        superset run -h 0.0.0.0 -p 8088 --with-threads --reload
+      "
+    restart: unless-stopped
+
+  # Frontend Dashboard
+  frontend:
+    build:
+      context: ./src/frontend
+      dockerfile: Dockerfile
+    container_name: kokops-frontend
+    depends_on:
+      - inference-service
+    environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8001}
+      VITE_SUPERSET_URL: ${VITE_SUPERSET_URL:-http://localhost:8088}
+      VITE_ENABLE_MOCK_DATA: ${VITE_ENABLE_MOCK_DATA:-false}
+    ports:
+      - "3000:80"
+    networks:
+      - kokops-network
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  superset-data:
+
+networks:
+  kokops-network:
+    driver: bridge
