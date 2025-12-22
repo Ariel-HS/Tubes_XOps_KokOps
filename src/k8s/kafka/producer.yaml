@@ -1,0 +1,21 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: coinbase-producer
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: coinbase-producer
+  template:
+    metadata:
+      labels:
+        app: coinbase-producer
+    spec:
+      containers:
+      - name: producer
+        image: coinbase-producer
+        imagePullPolicy: Never 
+        env:
+        - name: PYTHONUNBUFFERED
+          value: "1"
