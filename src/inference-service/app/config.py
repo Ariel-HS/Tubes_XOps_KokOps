@@ -13,9 +13,9 @@ class Settings(BaseSettings):
     )
 
     # Server configuration
-    HOST: str
-    PORT: int
-    SERVICE_NAME: str
+    HOST: str = "0.0.0.0"
+    PORT: int = 8001
+    SERVICE_NAME: str = "inference-service"
     DEBUG: bool = False
 
     # Database configuration
