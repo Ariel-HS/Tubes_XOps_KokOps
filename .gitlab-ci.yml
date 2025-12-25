@@ -90,19 +90,15 @@ build-processing-service:
 # ============================================================
 test-frontend:
   stage: test
-  image: docker:24.0.7
-  services:
-    - docker:24.0.7-dind
+  image: node:20-alpine
   needs:
     - build-frontend
   before_script:
-    - docker info
-    - docker load -i ${ARTIFACT_DIR}/frontend-image.tar
+    - cd src/frontend
+    - npm ci
   script:
-    - docker run --rm ${FRONTEND_IMAGE}:${CI_COMMIT_SHA} sh -c "
-        npm ci &&
-        npm run lint || echo 'Linting complete' &&
-        npm run build"
+    - npm run lint || echo "Linting complete"
+    - npm run build
   # only:
   #   changes:
   #     - src/frontend/**/*
@@ -111,21 +107,17 @@ test-frontend:
   #     - merge_requests
 
 
-
 test-ingestion-service:
   stage: test
-  image: docker:24.0.7
-  services:
-    - docker:24.0.7-dind
+  image: python:3.11-slim
   needs:
     - build-ingestion-service
   before_script:
-    - docker info
-    - docker load -i ${ARTIFACT_DIR}/ingestion-image.tar
+    - cd src/ingestion-service
+    - pip install -r requirements.txt
+    - pip install pytest pytest-asyncio httpx
   script:
-    - docker run --rm ${INGESTION_IMAGE}:${CI_COMMIT_SHA} sh -c "
-        pip install pytest pytest-asyncio httpx &&
-        python -m pytest tests/ -v --tb=short"
+    - python -m pytest tests/ -v --tb=short
   # only:
   #   changes:
   #     - src/ingestion-service/**/*
@@ -133,28 +125,23 @@ test-ingestion-service:
   #     - main
   #     - merge_requests
 
-
 test-processing-service:
   stage: test
-  image: docker:24.0.7
-  services:
-    - docker:24.0.7-dind
+  image: python:3.11-slim
   needs:
     - build-processing-service
   before_script:
-    - docker info
-    - docker load -i ${ARTIFACT_DIR}/processing-image.tar
+    - cd src/processing-service
+    - pip install -r requirements.txt
+    - pip install pytest pytest-asyncio httpx
   script:
-    - docker run --rm ${PROCESSING_IMAGE}:${CI_COMMIT_SHA} sh -c "
-        pip install pytest pytest-asyncio httpx &&
-        python -m pytest tests/ -v --tb=short"
+    - python -m pytest tests/ -v --tb=short
   # only:
   #   changes:
   #     - src/processing-service/**/*
   #   refs:
   #     - main
   #     - merge_requests
-
 
 # ============================================================
 # PUSH STAGE (LATEST TAG - MAIN ONLY)
@@ -165,7 +152,9 @@ push-frontend-latest:
   services:
     - docker:24.0.7-dind
   needs:
-    - test-frontend
+    - job: build-frontend
+      artifacts: true
+    - job: test-frontend
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
   before_script:
@@ -174,6 +163,7 @@ push-frontend-latest:
   script:
     - docker tag ${FRONTEND_IMAGE}:${CI_COMMIT_SHA} ${FRONTEND_IMAGE}:latest
     - docker push ${FRONTEND_IMAGE}:latest
+
   # only:
   #   refs:
   #     - main
