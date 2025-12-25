@@ -3,12 +3,15 @@ variables:
   DOCKER_DRIVER: overlay2
   BACKEND_IMAGE: ${CI_REGISTRY_IMAGE}/backend-service
   FRONTEND_IMAGE: ${CI_REGISTRY_IMAGE}/frontend
+  INGESTION_IMAGE: ${CI_REGISTRY_IMAGE}/ingestion-service
+  PROCESSING_IMAGE: ${CI_REGISTRY_IMAGE}/processing-service
   ARTIFACT_DIR: artifacts
 
 stages:
   - build
   - test
   - push
+  - deploy
 
 # ============================================================
 # BUILD STAGE
@@ -54,7 +57,55 @@ build-frontend:
     expire_in: 1 hour
   # only:
   #   changes:
-  #     - src/frontend/**/*
+  #     - src/ingestion-service/**/*
+  #   refs:
+  #     - main
+  #     - merge_requests
+
+build-ingestion-service:
+  stage: build
+  image: docker:24.0.7
+  services:
+    - docker:24.0.7-dind
+  before_script:
+    - docker info
+    - mkdir -p ${ARTIFACT_DIR}
+  script:
+    - cd src/ingestion-service
+    - docker build -t ${INGESTION_IMAGE}:${CI_COMMIT_SHA} .
+    - docker save ${INGESTION_IMAGE}:${CI_COMMIT_SHA} > ${CI_PROJECT_DIR}/${ARTIFACT_DIR}/ingestion-image.tar
+  artifacts:
+    paths:
+      - ${ARTIFACT_DIR}/ingestion-image.tar
+    expire_in: 1 hour
+  # only:
+  #   changes:
+  #     - src/backend-service/**/*
+  #   refs:
+  #     - main
+  #     - merge_requests
+
+build-processing-service:
+  stage: build
+  image: docker:24.0.7
+  services:
+    - docker:24.0.7-dind
+  before_script:
+    - docker info
+    - mkdir -p ${ARTIFACT_DIR}
+  script:
+    - cd src/processing-service
+    # USES ENV
+    # IMAGE SHOULD BE 'processing-service'
+    - docker build -t ${PROCESSING_IMAGE}:${CI_COMMIT_SHA} .
+    - docker save ${PROCESSING_IMAGE}:${CI_COMMIT_SHA} > ${CI_PROJECT_DIR}/${ARTIFACT_DIR}/processing-image.tar
+  artifacts:
+    paths:
+      - ${ARTIFACT_DIR}/processing-image.tar
+    expire_in: 1 hour
+  # only:
+  #   changes:
+  #     - src/backend-service/**/*
   #   refs:
   #     - main
   #     - merge_requests
@@ -183,3 +234,84 @@ push-frontend-latest:
   #     - main
   #   changes:
   #     - src/frontend/**/*
+
+push-ingestion-latest:
+  stage: push
+  image: docker:24.0.7
+  services:
+    - docker:24.0.7-dind
+  # needs:
+  #   - test-ingestion
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  before_script:
+    - docker load -i ${ARTIFACT_DIR}/ingestion-image.tar
+    - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
+  script:
+    - docker tag ${INGESTION_IMAGE}:${CI_COMMIT_SHA} ${INGESTION_IMAGE}:latest
+    - docker push ${INGESTION_IMAGE}:latest
+  # only:
+  #   refs:
+  #     - main
+  #   changes:
+  #     - src/frontend/**/*
+
+push-processing-latest:
+  stage: push
+  image: docker:24.0.7
+  services:
+    - docker:24.0.7-dind
+  # needs:
+  #   - test-ingestion
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  before_script:
+    - docker load -i ${ARTIFACT_DIR}/processing-image.tar
+    - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
+  script:
+    - docker tag ${PROCESSING_IMAGE}:${CI_COMMIT_SHA} ${PROCESSING_IMAGE}:latest
+    - docker push ${PROCESSING_IMAGE}:latest
+  # only:
+  #   refs:
+  #     - main
+  #   changes:
+  #     - src/frontend/**/*
+
+# ============================================================
+# DEPLOY STAGE
+# ============================================================
+deploy-postgres:
+  stage: deploy
+  image: bitnami/kubectl:latest
+  script:
+    - kubectl create secret generic ingestion-secrets \
+        --from-literal=POSTGRES_USER=${POSTGRES_USER} \
+        --from-literal=POSTGRES_PASSWORD=${POSTGRES_PASSWORD} \
+        --from-literal=POSTGRES_DB=${POSTGRES_DB} \
+        --dry-run=client -o yaml | kubectl apply -f -
+    - cd src/k8s/postgres
+    - kubectl create configmap pg-init-script --from-file=init.sql
+    - kubectl apply -f storage.yaml
+    - kubectl apply -f deployment.yaml
+    - kubectl apply -f service.yaml
+  # tags:
+  #   - xops
+  only:
+    - main
+
+deploy-ingestion-processing-service:
+  stage: deploy
+  image: bitnami/kubectl:latest
+  script:
+    - cd src/k8s/kafka
+    - kubectl apply -f cluster.yaml
+    - kubectl apply -f topic.yaml
+    - kubectl apply -f ingestion.yaml
+    - kubectl apply -f processing.yaml
+    - kubectl set image deployment/ingestion-service ingestion-service=${INGESTION_IMAGE}:latest
+    - kubectl set image deployment/processing-service processing-service=${PROCESSING_IMAGE}:latest
+  # tags:
+  #   - xops
+  only:
+    - main
+
