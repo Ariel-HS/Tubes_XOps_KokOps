@@ -16,29 +16,6 @@ stages:
 # ============================================================
 # BUILD STAGE
 # ============================================================
-build-backend:
-  stage: build
-  image: docker:24.0.7
-  services:
-    - docker:24.0.7-dind
-  before_script:
-    - docker info
-    - mkdir -p ${ARTIFACT_DIR}
-  script:
-    - cd src/backend-service
-    - docker build -t ${BACKEND_IMAGE}:${CI_COMMIT_SHA} .
-    - docker save ${BACKEND_IMAGE}:${CI_COMMIT_SHA} > ${CI_PROJECT_DIR}/${ARTIFACT_DIR}/backend-image.tar
-  artifacts:
-    paths:
-      - ${ARTIFACT_DIR}/backend-image.tar
-    expire_in: 1 hour
-  # only:
-  #   changes:
-  #     - src/backend-service/**/*
-  #   refs:
-  #     - main
-  #     - merge_requests
-
 build-frontend:
   stage: build
   image: docker:24.0.7
@@ -57,7 +34,7 @@ build-frontend:
     expire_in: 1 hour
   # only:
   #   changes:
-  #     - src/ingestion-service/**/*
+  #     - src/frontend/**/*
   #   refs:
   #     - main
   #     - merge_requests
@@ -80,7 +57,7 @@ build-ingestion-service:
     expire_in: 1 hour
   # only:
   #   changes:
-  #     - src/backend-service/**/*
+  #     - src/ingestion-service/**/*
   #   refs:
   #     - main
   #     - merge_requests
@@ -95,8 +72,6 @@ build-processing-service:
     - mkdir -p ${ARTIFACT_DIR}
   script:
     - cd src/processing-service
-    # USES ENV
-    # IMAGE SHOULD BE 'processing-service'
     - docker build -t ${PROCESSING_IMAGE}:${CI_COMMIT_SHA} .
     - docker save ${PROCESSING_IMAGE}:${CI_COMMIT_SHA} > ${CI_PROJECT_DIR}/${ARTIFACT_DIR}/processing-image.tar
   artifacts:
@@ -105,7 +80,7 @@ build-processing-service:
     expire_in: 1 hour
   # only:
   #   changes:
-  #     - src/backend-service/**/*
+  #     - src/processing-service/**/*
   #   refs:
   #     - main
   #     - merge_requests
@@ -113,24 +88,6 @@ build-processing-service:
 # ============================================================
 # TEST STAGE
 # ============================================================
-test-backend:
-  stage: test
-  image: python:3.11-slim
-  needs:
-    - build-backend
-  before_script:
-    - cd src/backend-service
-    - pip install -r requirements.txt
-    - pip install pytest pytest-asyncio httpx
-  script:
-    - python -m pytest tests/ -v --tb=short
-  # only:
-  #   changes:
-  #     - src/backend-service/**/*
-  #   refs:
-  #     - main
-  #     - merge_requests
-
 test-frontend:
   stage: test
   image: node:20-alpine
@@ -149,43 +106,39 @@ test-frontend:
   #     - main
   #     - merge_requests
 
-# ============================================================
-# PUSH STAGE (SHA TAG)
-# ============================================================
-push-backend:
-  stage: push
-  image: docker:24.0.7
-  services:
-    - docker:24.0.7-dind
+
+test-ingestion-service:
+  stage: test
+  image: python:3.11-slim
   needs:
-    - test-backend
+    - build-backend
   before_script:
-    - docker load -i ${ARTIFACT_DIR}/backend-image.tar
-    - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
+    - cd src/backend-service
+    - pip install -r requirements.txt
+    - pip install pytest pytest-asyncio httpx
   script:
-    - docker push ${BACKEND_IMAGE}:${CI_COMMIT_SHA}
+    - python -m pytest tests/ -v --tb=short
   # only:
   #   changes:
-  #     - src/backend-service/**/*
+  #     - src/ingestion-service/**/*
   #   refs:
   #     - main
   #     - merge_requests
 
-push-frontend:
-  stage: push
-  image: docker:24.0.7
-  services:
-    - docker:24.0.7-dind
+test-processing-service:
+  stage: test
+  image: python:3.11-slim
   needs:
-    - test-frontend
+    - build-backend
   before_script:
-    - docker load -i ${ARTIFACT_DIR}/frontend-image.tar
-    - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
+    - cd src/backend-service
+    - pip install -r requirements.txt
+    - pip install pytest pytest-asyncio httpx
   script:
-    - docker push ${FRONTEND_IMAGE}:${CI_COMMIT_SHA}
+    - python -m pytest tests/ -v --tb=short
   # only:
   #   changes:
-  #     - src/frontend/**/*
+  #     - src/processing-service/**/*
   #   refs:
   #     - main
   #     - merge_requests
@@ -193,27 +146,6 @@ push-frontend:
 # ============================================================
 # PUSH STAGE (LATEST TAG - MAIN ONLY)
 # ============================================================
-push-backend-latest:
-  stage: push
-  image: docker:24.0.7
-  services:
-    - docker:24.0.7-dind
-  needs:
-    - test-backend
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
-  before_script:
-    - docker load -i ${ARTIFACT_DIR}/backend-image.tar
-    - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
-  script:
-    - docker tag ${BACKEND_IMAGE}:${CI_COMMIT_SHA} ${BACKEND_IMAGE}:latest
-    - docker push ${BACKEND_IMAGE}:latest
-  # only:
-  #   refs:
-  #     - main
-  #   changes:
-  #     - src/backend-service/**/*
-
 push-frontend-latest:
   stage: push
   image: docker:24.0.7
@@ -254,7 +186,7 @@ push-ingestion-latest:
   #   refs:
   #     - main
   #   changes:
-  #     - src/frontend/**/*
+  #     - src/ingestion-latest/**/*
 
 push-processing-latest:
   stage: push
@@ -275,7 +207,7 @@ push-processing-latest:
   #   refs:
   #     - main
   #   changes:
-  #     - src/frontend/**/*
+  #     - src/processing-latest/**/*
 
 # ============================================================
 # DEPLOY STAGE
