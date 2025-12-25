@@ -1,20 +1,20 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: coinbase-consumer
+  name: processing-service
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: coinbase-consumer
+      app: processing-service
   template:
     metadata:
       labels:
-        app: coinbase-consumer
+        app: processing-service
     spec:
       containers:
-      - name: consumer
-        image: coinbase-consumer
+      - name: processing
+        image: processing-service
         imagePullPolicy: Never 
         env:
         - name: PYTHONUNBUFFERED

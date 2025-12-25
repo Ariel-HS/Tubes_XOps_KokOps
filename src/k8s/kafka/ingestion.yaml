@@ -1,20 +1,20 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: coinbase-producer
+  name: ingestion-service
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: coinbase-producer
+      app: ingestion-service
   template:
     metadata:
       labels:
-        app: coinbase-producer
+        app: ingestion-service
     spec:
       containers:
       - name: producer
-        image: coinbase-producer
+        image: ingestion-service
         imagePullPolicy: Never 
         env:
         - name: PYTHONUNBUFFERED
