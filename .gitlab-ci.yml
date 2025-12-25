@@ -111,9 +111,9 @@ test-ingestion-service:
   stage: test
   image: python:3.11-slim
   needs:
-    - build-backend
+    - build-ingestion-service
   before_script:
-    - cd src/backend-service
+    - cd src/ingestion-service
     - pip install -r requirements.txt
     - pip install pytest pytest-asyncio httpx
   script:
@@ -129,9 +129,9 @@ test-processing-service:
   stage: test
   image: python:3.11-slim
   needs:
-    - build-backend
+    - build-processing-service
   before_script:
-    - cd src/backend-service
+    - cd src/processing-service
     - pip install -r requirements.txt
     - pip install pytest pytest-asyncio httpx
   script:
