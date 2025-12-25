@@ -1,8 +1,8 @@
-apiVersion: kafka.strimzi.io/v1beta2
+apiVersion: kafka.strimzi.io/v1
 kind: KafkaTopic
 metadata:
   name: btc-ticks
-  namespace: kafka
+  # namespace: kafka
   labels:
     strimzi.io/cluster: kafka
 spec:

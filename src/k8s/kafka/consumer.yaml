@@ -1,0 +1,21 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: coinbase-consumer
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: coinbase-consumer
+  template:
+    metadata:
+      labels:
+        app: coinbase-consumer
+    spec:
+      containers:
+      - name: consumer
+        image: coinbase-consumer
+        imagePullPolicy: Never 
+        env:
+        - name: PYTHONUNBUFFERED
+          value: "1"
