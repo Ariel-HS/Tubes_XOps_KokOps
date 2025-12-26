@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingestion-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ingestion-service
+  template:
+    metadata:
+      labels:
+        app: ingestion-service
+    spec:
+      containers:
+        - name: ingestion-service
+          image: ${INGESTION_IMAGE}
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: PYTHONUNBUFFERED
+              value: "1"
+          envFrom:
+            - configMapRef:
+                name: ingestion-service-config
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ingestion-service-config
+data:
+  HOST: "0.0.0.0"
+  PORT: "8002"
+  SERVICE_NAME: "ingestion-service"
+  KAFKA_BOOTSTRAP_SERVERS: "kafka-bootstrap:9092"
+  KAFKA_TOPIC: "btc-ticks"
+  KAFKA_DELIVERY_TIMEOUT_MS: "30000"
+  KAFKA_BATCH_NUM_MESSAGES: "100"
+  KAFKA_LINGER_MS: "10"
+  COINBASE_WS_URL: "wss://ws-feed.exchange.coinbase.com"
+  COINBASE_PRODUCT_IDS: "BTC-USD"
+  WS_RECONNECT_DELAY: "1"
+  WS_MAX_RECONNECT_DELAY: "60"
+  WS_PING_INTERVAL: "30"
+  WS_PING_TIMEOUT: "10"
+

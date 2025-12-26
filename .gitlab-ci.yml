@@ -3,39 +3,19 @@ variables:
   DOCKER_DRIVER: overlay2
   BACKEND_IMAGE: ${CI_REGISTRY_IMAGE}/backend-service
   FRONTEND_IMAGE: ${CI_REGISTRY_IMAGE}/frontend
+  INGESTION_IMAGE: ${CI_REGISTRY_IMAGE}/ingestion-service
+  PROCESSING_IMAGE: ${CI_REGISTRY_IMAGE}/processing-service
   ARTIFACT_DIR: artifacts
 
 stages:
   - build
   - test
   - push
+  - deploy
 
 # ============================================================
 # BUILD STAGE
 # ============================================================
-build-backend:
-  stage: build
-  image: docker:24.0.7
-  services:
-    - docker:24.0.7-dind
-  before_script:
-    - docker info
-    - mkdir -p ${ARTIFACT_DIR}
-  script:
-    - cd src/backend-service
-    - docker build -t ${BACKEND_IMAGE}:${CI_COMMIT_SHA} .
-    - docker save ${BACKEND_IMAGE}:${CI_COMMIT_SHA} > ${CI_PROJECT_DIR}/${ARTIFACT_DIR}/backend-image.tar
-  artifacts:
-    paths:
-      - ${ARTIFACT_DIR}/backend-image.tar
-    expire_in: 1 hour
-  # only:
-  #   changes:
-  #     - src/backend-service/**/*
-  #   refs:
-  #     - main
-  #     - merge_requests
-
 build-frontend:
   stage: build
   image: docker:24.0.7
@@ -59,27 +39,55 @@ build-frontend:
   #     - main
   #     - merge_requests
 
-# ============================================================
-# TEST STAGE
-# ============================================================
-test-backend:
-  stage: test
-  image: python:3.11-slim
-  needs:
-    - build-backend
+build-ingestion-service:
+  stage: build
+  image: docker:24.0.7
+  services:
+    - docker:24.0.7-dind
   before_script:
-    - cd src/backend-service
-    - pip install -r requirements.txt
-    - pip install pytest pytest-asyncio httpx
+    - docker info
+    - mkdir -p ${ARTIFACT_DIR}
   script:
-    - python -m pytest tests/ -v --tb=short
+    - cd src/ingestion-service
+    - docker build -t ${INGESTION_IMAGE}:${CI_COMMIT_SHA} .
+    - docker save ${INGESTION_IMAGE}:${CI_COMMIT_SHA} > ${CI_PROJECT_DIR}/${ARTIFACT_DIR}/ingestion-image.tar
+  artifacts:
+    paths:
+      - ${ARTIFACT_DIR}/ingestion-image.tar
+    expire_in: 1 hour
   # only:
   #   changes:
-  #     - src/backend-service/**/*
+  #     - src/ingestion-service/**/*
   #   refs:
   #     - main
   #     - merge_requests
 
+build-processing-service:
+  stage: build
+  image: docker:24.0.7
+  services:
+    - docker:24.0.7-dind
+  before_script:
+    - docker info
+    - mkdir -p ${ARTIFACT_DIR}
+  script:
+    - cd src/processing-service
+    - docker build -t ${PROCESSING_IMAGE}:${CI_COMMIT_SHA} .
+    - docker save ${PROCESSING_IMAGE}:${CI_COMMIT_SHA} > ${CI_PROJECT_DIR}/${ARTIFACT_DIR}/processing-image.tar
+  artifacts:
+    paths:
+      - ${ARTIFACT_DIR}/processing-image.tar
+    expire_in: 1 hour
+  # only:
+  #   changes:
+  #     - src/processing-service/**/*
+  #   refs:
+  #     - main
+  #     - merge_requests
+
+# ============================================================
+# TEST STAGE
+# ============================================================
 test-frontend:
   stage: test
   image: node:20-alpine
@@ -98,43 +106,39 @@ test-frontend:
   #     - main
   #     - merge_requests
 
-# ============================================================
-# PUSH STAGE (SHA TAG)
-# ============================================================
-push-backend:
-  stage: push
-  image: docker:24.0.7
-  services:
-    - docker:24.0.7-dind
+
+test-ingestion-service:
+  stage: test
+  image: python:3.11-slim
   needs:
-    - test-backend
+    - build-ingestion-service
   before_script:
-    - docker load -i ${ARTIFACT_DIR}/backend-image.tar
-    - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
+    - cd src/ingestion-service
+    - pip install -r requirements.txt
+    - pip install pytest pytest-asyncio httpx
   script:
-    - docker push ${BACKEND_IMAGE}:${CI_COMMIT_SHA}
+    - python -m pytest tests/ -v --tb=short
   # only:
   #   changes:
-  #     - src/backend-service/**/*
+  #     - src/ingestion-service/**/*
   #   refs:
   #     - main
   #     - merge_requests
 
-push-frontend:
-  stage: push
-  image: docker:24.0.7
-  services:
-    - docker:24.0.7-dind
+test-processing-service:
+  stage: test
+  image: python:3.11-slim
   needs:
-    - test-frontend
+    - build-processing-service
   before_script:
-    - docker load -i ${ARTIFACT_DIR}/frontend-image.tar
-    - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
+    - cd src/processing-service
+    - pip install -r requirements.txt
+    - pip install pytest pytest-asyncio httpx
   script:
-    - docker push ${FRONTEND_IMAGE}:${CI_COMMIT_SHA}
+    - python -m pytest tests/ -v --tb=short
   # only:
   #   changes:
-  #     - src/frontend/**/*
+  #     - src/processing-service/**/*
   #   refs:
   #     - main
   #     - merge_requests
@@ -142,34 +146,15 @@ push-frontend:
 # ============================================================
 # PUSH STAGE (LATEST TAG - MAIN ONLY)
 # ============================================================
-push-backend-latest:
-  stage: push
-  image: docker:24.0.7
-  services:
-    - docker:24.0.7-dind
-  needs:
-    - test-backend
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
-  before_script:
-    - docker load -i ${ARTIFACT_DIR}/backend-image.tar
-    - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
-  script:
-    - docker tag ${BACKEND_IMAGE}:${CI_COMMIT_SHA} ${BACKEND_IMAGE}:latest
-    - docker push ${BACKEND_IMAGE}:latest
-  # only:
-  #   refs:
-  #     - main
-  #   changes:
-  #     - src/backend-service/**/*
-
 push-frontend-latest:
   stage: push
   image: docker:24.0.7
   services:
     - docker:24.0.7-dind
   needs:
-    - test-frontend
+    - job: build-frontend
+      artifacts: true
+    - job: test-frontend
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
   before_script:
@@ -178,8 +163,90 @@ push-frontend-latest:
   script:
     - docker tag ${FRONTEND_IMAGE}:${CI_COMMIT_SHA} ${FRONTEND_IMAGE}:latest
     - docker push ${FRONTEND_IMAGE}:latest
+
   # only:
   #   refs:
   #     - main
   #   changes:
   #     - src/frontend/**/*
+
+push-ingestion-latest:
+  stage: push
+  image: docker:24.0.7
+  services:
+    - docker:24.0.7-dind
+  # needs:
+  #   - test-ingestion
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  before_script:
+    - docker load -i ${ARTIFACT_DIR}/ingestion-image.tar
+    - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
+  script:
+    - docker tag ${INGESTION_IMAGE}:${CI_COMMIT_SHA} ${INGESTION_IMAGE}:latest
+    - docker push ${INGESTION_IMAGE}:latest
+  # only:
+  #   refs:
+  #     - main
+  #   changes:
+  #     - src/ingestion-latest/**/*
+
+push-processing-latest:
+  stage: push
+  image: docker:24.0.7
+  services:
+    - docker:24.0.7-dind
+  # needs:
+  #   - test-ingestion
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  before_script:
+    - docker load -i ${ARTIFACT_DIR}/processing-image.tar
+    - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
+  script:
+    - docker tag ${PROCESSING_IMAGE}:${CI_COMMIT_SHA} ${PROCESSING_IMAGE}:latest
+    - docker push ${PROCESSING_IMAGE}:latest
+  # only:
+  #   refs:
+  #     - main
+  #   changes:
+  #     - src/processing-latest/**/*
+
+# ============================================================
+# DEPLOY STAGE
+# ============================================================
+deploy-postgres:
+  stage: deploy
+  image: bitnami/kubectl:latest
+  script:
+    - kubectl create secret generic ingestion-secrets \
+        --from-literal=POSTGRES_USER=${POSTGRES_USER} \
+        --from-literal=POSTGRES_PASSWORD=${POSTGRES_PASSWORD} \
+        --from-literal=POSTGRES_DB=${POSTGRES_DB} \
+        --dry-run=client -o yaml | kubectl apply -f -
+    - cd src/k8s/postgres
+    - kubectl create configmap pg-init-script --from-file=init.sql
+    - kubectl apply -f storage.yaml
+    - kubectl apply -f deployment.yaml
+    - kubectl apply -f service.yaml
+  # tags:
+  #   - xops
+  only:
+    - main
+
+deploy-ingestion-processing-service:
+  stage: deploy
+  image: bitnami/kubectl:latest
+  script:
+    - cd src/k8s/kafka
+    - kubectl apply -f cluster.yaml
+    - kubectl apply -f topic.yaml
+    - kubectl apply -f ingestion.yaml
+    - kubectl apply -f processing.yaml
+    - kubectl set image deployment/ingestion-service ingestion-service=${INGESTION_IMAGE}:latest
+    - kubectl set image deployment/processing-service processing-service=${PROCESSING_IMAGE}:latest
+  # tags:
+  #   - xops
+  only:
+    - main
+
