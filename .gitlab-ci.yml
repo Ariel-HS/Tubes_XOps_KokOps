@@ -175,8 +175,10 @@ push-ingestion-latest:
   image: docker:24.0.7
   services:
     - docker:24.0.7-dind
-  # needs:
-  #   - test-ingestion
+  needs:
+    - job: build-ingestion-service
+      artifacts: true
+    - job: test-ingestion-service
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
   before_script:
@@ -196,8 +198,10 @@ push-processing-latest:
   image: docker:24.0.7
   services:
     - docker:24.0.7-dind
-  # needs:
-  #   - test-ingestion
+  needs:
+    - job: build-processing-service
+      artifacts: true
+    - job: test-processing-service
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
   before_script:
