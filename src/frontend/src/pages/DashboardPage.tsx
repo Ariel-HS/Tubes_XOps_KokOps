@@ -27,16 +27,11 @@ const SUPERSET_URL =
   window.ENV?.VITE_SUPERSET_URL ||
   import.meta.env.VITE_SUPERSET_URL ||
   "http://localhost:8088";
-const SUPERSET_DASHBOARD_ID =
-  window.ENV?.VITE_SUPERSET_DASHBOARD_ID ||
-  import.meta.env.VITE_SUPERSET_DASHBOARD_ID ||
-  "";
 
 export default function DashboardPage() {
   const [prediction, setPrediction] = useState<PredictionResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showSuperset, setShowSuperset] = useState(true);
   const [selectedProduct, setSelectedProduct] = useState(
     AVAILABLE_PRODUCTS[0].id
   );
@@ -269,56 +264,26 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Superset Chart Embed */}
+        {/* Charts Link */}
         <div className="p-6 rounded-2xl bg-gray-900/50 border border-gray-800">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <BarChart3 className="w-5 h-5 text-gray-400" />
-              <h3 className="text-lg font-semibold text-white">OHLC Chart</h3>
+              <h3 className="text-lg font-semibold text-white">Analytics Dashboard</h3>
             </div>
-            <button
-              onClick={() => setShowSuperset(!showSuperset)}
-              className="text-sm text-gray-400 hover:text-white transition-colors"
+            <a
+              href={`${SUPERSET_URL}/superset/dashboard/kokops-crypto/`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors flex items-center gap-2"
             >
-              {showSuperset ? "Hide" : "Show"}
-            </button>
+              <BarChart3 className="w-4 h-4" />
+              Open Superset
+            </a>
           </div>
-
-          {showSuperset ? (
-            SUPERSET_DASHBOARD_ID ? (
-              <iframe
-                src={`${SUPERSET_URL}/superset/dashboard/${SUPERSET_DASHBOARD_ID}/?standalone=1`}
-                className="w-full h-96 rounded-lg border border-gray-700"
-                title="OHLC Chart"
-              />
-            ) : (
-              <div className="h-64 flex flex-col items-center justify-center text-gray-500 bg-gray-900 rounded-lg">
-                <BarChart3 className="w-12 h-12 mb-4 text-gray-600" />
-                <p className="text-lg font-medium mb-2">
-                  Superset Dashboard Not Configured
-                </p>
-                <p className="text-sm text-center max-w-md">
-                  Set{" "}
-                  <code className="bg-gray-800 px-2 py-1 rounded">
-                    VITE_SUPERSET_DASHBOARD_ID
-                  </code>{" "}
-                  in your environment after creating a dashboard in Superset.
-                </p>
-                <a
-                  href={SUPERSET_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-4 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
-                >
-                  Open Superset
-                </a>
-              </div>
-            )
-          ) : (
-            <div className="h-16 flex items-center justify-center text-gray-500">
-              Chart hidden
-            </div>
-          )}
+          <p className="text-gray-400 text-sm mt-3">
+            View detailed OHLC charts, prediction signals, and trading volume in the Superset dashboard.
+          </p>
         </div>
       </main>
     </div>

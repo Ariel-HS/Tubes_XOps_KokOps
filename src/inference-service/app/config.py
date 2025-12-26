@@ -12,25 +12,20 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    # Server configuration
     HOST: str = "0.0.0.0"
     PORT: int = 8001
     SERVICE_NAME: str = "inference-service"
     DEBUG: bool = False
 
-    # Database configuration
     DATABASE_URL: str
 
-    # SMA strategy parameters
     SMA_SHORT_WINDOW: int = 5
     SMA_LONG_WINDOW: int = 20
 
-    # MLflow configuration (optional for now)
     MLFLOW_TRACKING_URI: Optional[str] = None
     MODEL_NAME: str = "sma-crossover"
     MODEL_VERSION: str = "1.0.0"
 
-    # Prediction configuration
     MIN_CANDLES_REQUIRED: int = 20
     DEFAULT_PRODUCT_ID: str = "BTC-USD"
 

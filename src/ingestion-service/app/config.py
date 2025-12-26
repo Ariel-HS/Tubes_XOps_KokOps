@@ -6,7 +6,6 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Application settings from environment variables."""
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -14,43 +13,28 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    # Server configuration
     HOST: str = "0.0.0.0"
     PORT: int = 8002
 
-    # Kafka configuration
     KAFKA_BOOTSTRAP_SERVERS: str
     KAFKA_TOPIC: str
 
-    # Kafka producer tuning (with defaults)
-    # delivery.timeout.ms: Max time to wait for message delivery confirmation
     KAFKA_DELIVERY_TIMEOUT_MS: int = 30000
-
-    # batch.num.messages: Number of messages to batch before sending
-    # Higher = better throughput, lower = better latency
     KAFKA_BATCH_NUM_MESSAGES: int = 100
-
-    # linger.ms: Time to wait for batch to fill before sending
-    # Higher = better batching, lower = better latency
     KAFKA_LINGER_MS: int = 10
 
-    # Coinbase WebSocket configuration
     COINBASE_WS_URL: str
     COINBASE_PRODUCT_IDS: str  # Comma-separated list
 
-    # WebSocket reconnection tuning (with defaults)
-    # Initial delay before reconnection attempt (seconds)
     WS_RECONNECT_DELAY: int = 1
-
-    # Maximum delay between reconnection attempts (seconds)
-    # Reconnect uses exponential backoff up to this limit
     WS_MAX_RECONNECT_DELAY: int = 60
-
-    # WebSocket ping interval (seconds)
     WS_PING_INTERVAL: int = 30
 
     # WebSocket ping timeout (seconds)
     WS_PING_TIMEOUT: int = 10
+
+    # SSL verification (set to False for development if behind corporate proxy)
+    SSL_VERIFY: bool = True
 
     # Service identification
     SERVICE_NAME: str = "ingestion-service"

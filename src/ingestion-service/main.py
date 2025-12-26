@@ -9,11 +9,6 @@ from app.services.coinbase_client import CoinbaseWebSocketClient
 
 
 def on_ticker_message(message: dict) -> None:
-    """
-    Callback for ticker messages from Coinbase.
-
-    Produces message to Kafka topic.
-    """
     try:
         kafka_producer.produce(message)
     except Exception as e:
@@ -21,7 +16,6 @@ def on_ticker_message(message: dict) -> None:
 
 
 async def start_websocket_streaming(application: FastAPI):
-    """Start WebSocket streaming in background."""
     application.state.websocket_client = CoinbaseWebSocketClient(
         on_message=on_ticker_message
     )
@@ -30,34 +24,17 @@ async def start_websocket_streaming(application: FastAPI):
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
-    """
-    Application lifespan manager.
-
-    Startup:
-    - Connect Kafka producer
-    - Ensure topic exists
-    - Start WebSocket streaming
-
-    Shutdown:
-    - Close WebSocket
-    - Flush and close Kafka producer
-    """
-    # Startup
     print(f"Starting {settings.SERVICE_NAME}")
 
-    # Initialize Kafka
     kafka_producer.connect()
     kafka_producer.ensure_topic_exists()
 
-    # Initialize state
     application.state.websocket_client = None
 
-    # Start WebSocket in background task
     ws_task = asyncio.create_task(start_websocket_streaming(application))
 
     yield
 
-    # Shutdown
     print("Shutting down")
 
     if application.state.websocket_client:
@@ -77,7 +54,6 @@ app = FastAPI(
 
 @app.get("/health")
 async def health(request: Request):
-    """Health check endpoint."""
     ws_client = request.app.state.websocket_client
     return {
         "status": "healthy",
@@ -89,7 +65,6 @@ async def health(request: Request):
 
 @app.get("/ready")
 async def ready(request: Request):
-    """Readiness check - returns 200 only if all connections are up."""
     ws_client = request.app.state.websocket_client
     is_ready = (
         kafka_producer.is_connected and ws_client is not None and ws_client.is_connected

@@ -8,10 +8,9 @@ from app.config import settings
 
 @dataclass
 class OHLCCandle:
-    """Represents a single OHLC candlestick."""
 
     product_id: str
-    timestamp: datetime  # Start of the candle interval
+    timestamp: datetime
     interval: str
     open: float
     high: float
@@ -21,7 +20,6 @@ class OHLCCandle:
     tick_count: int = 0
 
     def update(self, price: float, volume: float = 0.0) -> None:
-        """Update candle with new tick data."""
         if self.tick_count == 0:
             self.open = price
         self.high = max(self.high, price)
@@ -32,27 +30,12 @@ class OHLCCandle:
 
 
 class OHLCAggregator:
-    """
-    Aggregates tick data into OHLC candles.
-
-    Groups ticks by time interval and produces candles when interval completes.
-    """
 
     def __init__(self):
-        # Active candles keyed by (product_id, interval_start)
         self._candles: Dict[tuple, OHLCCandle] = {}
         self._interval_seconds = settings.OHLC_INTERVAL_SECONDS
 
     def process_tick(self, tick: dict) -> Optional[OHLCCandle]:
-        """
-        Process a tick and return completed candle if interval ended.
-
-        Args:
-            tick: Tick data with product_id, price, time, etc.
-
-        Returns:
-            Completed OHLCCandle if interval ended, None otherwise
-        """
         product_id = tick.get("product_id")
         price = tick.get("price")
         tick_time_str = tick.get("time")
@@ -60,23 +43,17 @@ class OHLCAggregator:
         if not all([product_id, price, tick_time_str]):
             return None
 
-        # Parse tick timestamp
         tick_time = date_parser.isoparse(tick_time_str)
 
-        # Calculate interval start (floor to interval boundary)
         interval_start = self._get_interval_start(tick_time)
 
-        # Key for this candle
         key = (product_id, interval_start)
 
-        # Check if we need to close previous candle
         completed_candle = None
         for existing_key in list(self._candles.keys()):
             if existing_key[0] == product_id and existing_key[1] < interval_start:
-                # Previous interval's candle is complete
                 completed_candle = self._candles.pop(existing_key)
 
-        # Create or update current candle
         if key not in self._candles:
             self._candles[key] = OHLCCandle(
                 product_id=product_id,
@@ -93,7 +70,6 @@ class OHLCAggregator:
         return completed_candle
 
     def _get_interval_start(self, dt: datetime) -> datetime:
-        """Calculate the start of the interval containing dt."""
         timestamp = dt.timestamp()
         interval_start_ts = (
             timestamp // self._interval_seconds

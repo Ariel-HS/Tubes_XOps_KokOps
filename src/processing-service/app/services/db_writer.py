@@ -7,14 +7,12 @@ from app.services.ohlc_aggregator import OHLCCandle
 
 
 class DatabaseWriter:
-    """Writes OHLC candles and raw ticks to PostgreSQL."""
 
     def __init__(self):
         self._engine = None
         self._session_factory = None
 
     def connect(self) -> None:
-        """Initialize database connection."""
         self._engine = create_engine(
             settings.DATABASE_URL,
             pool_size=5,
@@ -25,11 +23,6 @@ class DatabaseWriter:
         print(f"Database connected: {settings.DATABASE_URL.split('@')[1]}")
 
     def write_candle(self, candle: OHLCCandle) -> bool:
-        """
-        Write OHLC candle to database.
-
-        Uses upsert to handle duplicate timestamps.
-        """
         if not self._session_factory:
             raise RuntimeError("Database not connected. Call connect() first.")
 
@@ -75,7 +68,6 @@ class DatabaseWriter:
             session.close()
 
     def write_raw_tick(self, tick: dict) -> bool:
-        """Write raw tick to database for debugging."""
         if not self._session_factory:
             return False
 
@@ -114,7 +106,6 @@ class DatabaseWriter:
             session.close()
 
     def close(self) -> None:
-        """Close database connection."""
         if self._engine:
             self._engine.dispose()
             self._engine = None
@@ -126,5 +117,4 @@ class DatabaseWriter:
         return self._engine is not None
 
 
-# Singleton instance
 db_writer = DatabaseWriter()

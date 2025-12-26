@@ -6,7 +6,6 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Application settings from environment variables."""
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -14,12 +13,10 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    # Server configuration
     HOST: str = "0.0.0.0"
     PORT: int = 8003
     SERVICE_NAME: str = "processing-service"
 
-    # Kafka consumer configuration
     KAFKA_BOOTSTRAP_SERVERS: str
     KAFKA_TOPIC: str
     KAFKA_CONSUMER_GROUP: str
@@ -27,10 +24,8 @@ class Settings(BaseSettings):
     KAFKA_ENABLE_AUTO_COMMIT: bool = True
     KAFKA_AUTO_COMMIT_INTERVAL_MS: int = 5000
 
-    # PostgreSQL configuration
     DATABASE_URL: str
 
-    # OHLC aggregation configuration
     OHLC_INTERVAL_SECONDS: int = 60
     OHLC_FLUSH_INTERVAL_SECONDS: int = 10
 

@@ -12,7 +12,6 @@ from app.services.sma_predictor import predictor, Signal
 
 
 class PredictionResponse(BaseModel):
-    """Prediction API response."""
 
     product_id: str
     signal: str
@@ -26,7 +25,6 @@ class PredictionResponse(BaseModel):
 
 
 class HealthResponse(BaseModel):
-    """Health check response."""
 
     status: str
     service: str
@@ -35,15 +33,12 @@ class HealthResponse(BaseModel):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Application lifespan manager."""
     print(f"Starting {settings.SERVICE_NAME}")
 
-    # Initialize database connection
     db_reader.connect()
 
     yield
 
-    # Shutdown
     print("Shutting down...")
     db_reader.close()
 
@@ -55,7 +50,6 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Enable CORS for frontend access
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -67,7 +61,6 @@ app.add_middleware(
 
 @app.get("/health", response_model=HealthResponse)
 async def health():
-    """Health check endpoint."""
     return HealthResponse(
         status="healthy",
         service=settings.SERVICE_NAME,
@@ -77,7 +70,6 @@ async def health():
 
 @app.get("/ready")
 async def ready():
-    """Readiness check."""
     is_ready = db_reader.is_connected
     return {
         "status": "ready" if is_ready else "not_ready",
@@ -87,18 +79,8 @@ async def ready():
 
 @app.get("/predict", response_model=PredictionResponse)
 async def predict(product_id: Optional[str] = None):
-    """
-    Get current prediction signal.
-
-    Args:
-        product_id: Trading pair (default: BTC-USD)
-
-    Returns:
-        Prediction with signal, confidence, and SMA values
-    """
     product_id = product_id or settings.DEFAULT_PRODUCT_ID
 
-    # Fetch OHLC data
     df = db_reader.get_candles_as_dataframe(
         product_id=product_id,
         limit=settings.MIN_CANDLES_REQUIRED * 2,
@@ -110,7 +92,6 @@ async def predict(product_id: Optional[str] = None):
             detail=f"No OHLC data available for {product_id}",
         )
 
-    # Generate prediction
     prediction = predictor.predict(df, product_id)
 
     if prediction is None:
@@ -134,7 +115,6 @@ async def predict(product_id: Optional[str] = None):
 
 @app.get("/config")
 async def get_config():
-    """Get current model configuration."""
     return {
         "sma_short_window": settings.SMA_SHORT_WINDOW,
         "sma_long_window": settings.SMA_LONG_WINDOW,

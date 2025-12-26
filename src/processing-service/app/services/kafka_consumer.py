@@ -6,7 +6,6 @@ from app.config import settings
 
 
 class KafkaConsumerService:
-    """Kafka consumer for processing tick data."""
 
     def __init__(self, on_message: Callable[[dict], None]):
         self._on_message = on_message
@@ -14,7 +13,6 @@ class KafkaConsumerService:
         self._is_running = False
 
     def connect(self) -> None:
-        """Initialize Kafka consumer."""
         config = {
             "bootstrap.servers": settings.KAFKA_BOOTSTRAP_SERVERS,
             "group.id": settings.KAFKA_CONSUMER_GROUP,
@@ -29,11 +27,6 @@ class KafkaConsumerService:
         print(f"Subscribed to topic: {settings.KAFKA_TOPIC}")
 
     def consume(self, timeout: float = 1.0) -> None:
-        """
-        Consume messages in a loop.
-
-        Call this in a separate thread or async task.
-        """
         if not self._consumer:
             raise RuntimeError("Consumer not connected. Call connect() first.")
 
@@ -51,7 +44,6 @@ class KafkaConsumerService:
                         continue
                     raise KafkaException(msg.error())
 
-                # Deserialize JSON message
                 value = json.loads(msg.value().decode("utf-8"))
                 self._on_message(value)
 
@@ -61,11 +53,9 @@ class KafkaConsumerService:
                 print(f"Kafka error: {e}")
 
     def stop(self) -> None:
-        """Stop consuming messages."""
         self._is_running = False
 
     def close(self) -> None:
-        """Close consumer connection."""
         self.stop()
         if self._consumer:
             self._consumer.close()

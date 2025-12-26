@@ -1,6 +1,3 @@
-"""
-Database client for fetching OHLC data from PostgreSQL
-"""
 import pandas as pd
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
@@ -13,7 +10,6 @@ logger = logging.getLogger(__name__)
 
 
 class DatabaseClient:
-    """Client for interacting with PostgreSQL database"""
     
     def __init__(self, database_url: Optional[str] = None):
         self.database_url = database_url or settings.DATABASE_URL
@@ -27,17 +23,6 @@ class DatabaseClient:
         limit: int = 100,
         interval: str = "60s"
     ) -> pd.DataFrame:
-        """
-        Fetch OHLC candle data from database
-        
-        Args:
-            product_id: Trading pair (e.g., 'BTC-USD')
-            limit: Number of candles to fetch
-            interval: Candle interval
-            
-        Returns:
-            DataFrame with OHLC data
-        """
         product_id = product_id or settings.DEFAULT_PRODUCT_ID
         
         query = text("""
@@ -68,7 +53,6 @@ class DatabaseClient:
                 )
             
             if not df.empty:
-                # Sort by timestamp ascending for calculations
                 df = df.sort_values('timestamp').reset_index(drop=True)
                 
             logger.info(f"Fetched {len(df)} OHLC candles for {product_id}")
@@ -82,15 +66,6 @@ class DatabaseClient:
         self, 
         product_id: str = None
     ) -> pd.DataFrame:
-        """
-        Fetch all historical OHLC data for training
-        
-        Args:
-            product_id: Trading pair
-            
-        Returns:
-            DataFrame with all historical OHLC data
-        """
         product_id = product_id or settings.DEFAULT_PRODUCT_ID
         
         query = text("""
@@ -120,7 +95,6 @@ class DatabaseClient:
             return pd.DataFrame()
     
     def health_check(self) -> bool:
-        """Check database connectivity"""
         try:
             with self.engine.connect() as conn:
                 conn.execute(text("SELECT 1"))
@@ -140,22 +114,6 @@ class DatabaseClient:
         sma_long: float = None,
         model_version: str = None
     ) -> bool:
-        """
-        Save prediction to database
-        
-        Args:
-            product_id: Trading pair (e.g., 'BTC-USD')
-            timestamp: Prediction timestamp
-            signal: BUY, SELL, or HOLD
-            confidence: Model confidence score
-            price: Current price
-            sma_short: Short SMA value
-            sma_long: Long SMA value
-            model_version: Model version string
-            
-        Returns:
-            True if saved successfully
-        """
         query = text("""
             INSERT INTO predictions (product_id, timestamp, signal, confidence, price, sma_short, sma_long, model_version)
             VALUES (:product_id, :timestamp, :signal, :confidence, :price, :sma_short, :sma_long, :model_version)
@@ -188,5 +146,4 @@ class DatabaseClient:
             return False
 
 
-# Singleton instance
 db_client = DatabaseClient()

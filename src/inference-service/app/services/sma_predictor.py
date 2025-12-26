@@ -9,7 +9,6 @@ from app.config import settings
 
 
 class Signal(str, Enum):
-    """Trading signal."""
 
     BUY = "BUY"
     SELL = "SELL"
@@ -18,7 +17,6 @@ class Signal(str, Enum):
 
 @dataclass
 class Prediction:
-    """Prediction result."""
 
     product_id: str
     signal: Signal
@@ -31,16 +29,6 @@ class Prediction:
 
 
 class SMAPredictor:
-    """
-    Simple Moving Average (SMA) Crossover Predictor.
-
-    Strategy:
-    - Buy when short SMA crosses above long SMA (bullish)
-    - Sell when short SMA crosses below long SMA (bearish)
-    - Hold otherwise
-
-    This is a basic pre-trained model that doesn't require training.
-    """
 
     def __init__(self):
         self.short_window = settings.SMA_SHORT_WINDOW
@@ -49,25 +37,13 @@ class SMAPredictor:
         self.min_candles = settings.MIN_CANDLES_REQUIRED
 
     def predict(self, df: pd.DataFrame, product_id: str) -> Optional[Prediction]:
-        """
-        Generate prediction from OHLC DataFrame.
-
-        Args:
-            df: DataFrame with columns: timestamp, open, high, low, close, volume
-            product_id: Trading pair
-
-        Returns:
-            Prediction object or None if insufficient data
-        """
         if len(df) < self.min_candles:
             return None
 
-        # Calculate SMAs
         df = df.copy()
         df["sma_short"] = df["close"].rolling(window=self.short_window).mean()
         df["sma_long"] = df["close"].rolling(window=self.long_window).mean()
 
-        # Get latest values
         latest = df.iloc[-1]
         previous = df.iloc[-2] if len(df) > 1 else None
 
@@ -78,7 +54,6 @@ class SMAPredictor:
         if pd.isna(sma_short) or pd.isna(sma_long):
             return None
 
-        # Determine signal
         signal = self._calculate_signal(
             sma_short,
             sma_long,
@@ -86,7 +61,6 @@ class SMAPredictor:
             previous["sma_long"] if previous is not None else sma_long,
         )
 
-        # Calculate confidence based on divergence
         confidence = self._calculate_confidence(sma_short, sma_long, current_price)
 
         return Prediction(
@@ -107,14 +81,6 @@ class SMAPredictor:
         prev_sma_short: float,
         prev_sma_long: float,
     ) -> Signal:
-        """
-        Calculate signal based on SMA crossover.
-
-        BUY: Short SMA crosses above Long SMA
-        SELL: Short SMA crosses below Long SMA
-        HOLD: No crossover
-        """
-        # Crossover detection
         current_above = sma_short > sma_long
         previous_above = prev_sma_short > prev_sma_long
 

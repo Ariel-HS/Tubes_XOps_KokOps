@@ -12,7 +12,6 @@ from app.config import settings
 
 @dataclass
 class OHLCCandle:
-    """OHLC candle data."""
 
     timestamp: datetime
     open: float
@@ -23,14 +22,12 @@ class OHLCCandle:
 
 
 class DatabaseReader:
-    """Read-only database connection for fetching OHLC data."""
 
     def __init__(self):
         self._engine = None
         self._session_factory = None
 
     def connect(self) -> None:
-        """Initialize database connection."""
         self._engine = create_engine(
             settings.DATABASE_URL,
             pool_size=5,
@@ -45,16 +42,6 @@ class DatabaseReader:
         product_id: str,
         limit: int = 100,
     ) -> List[OHLCCandle]:
-        """
-        Fetch recent OHLC candles for a product.
-
-        Args:
-            product_id: Trading pair (e.g., BTC-USD)
-            limit: Maximum number of candles to fetch
-
-        Returns:
-            List of OHLCCandle objects, ordered by timestamp ASC
-        """
         if not self._session_factory:
             raise RuntimeError("Database not connected. Call connect() first.")
 
@@ -91,7 +78,6 @@ class DatabaseReader:
                     )
                 )
 
-            # Return in ascending order (oldest first)
             return list(reversed(candles))
 
         except SQLAlchemyError as e:
@@ -105,11 +91,6 @@ class DatabaseReader:
         product_id: str,
         limit: int = 100,
     ) -> pd.DataFrame:
-        """
-        Fetch recent candles as pandas DataFrame.
-
-        Columns: timestamp, open, high, low, close, volume
-        """
         candles = self.get_recent_candles(product_id, limit)
 
         if not candles:

@@ -1,6 +1,3 @@
-# Local development script for KokOps (Windows PowerShell)
-# Runs infrastructure in Docker, services locally for debugging
-
 param(
     [Parameter(Position=0)]
     [ValidateSet("ingestion", "processing", "inference", "ml-engine", "all")]
@@ -9,15 +6,12 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-# Fix SSL Certificate issue (PostgreSQL sets invalid SSL_CERT_FILE)
-# This prevents pip from installing packages
 if ($env:SSL_CERT_FILE -and -not (Test-Path $env:SSL_CERT_FILE)) {
     Write-Host "[FIX] Clearing invalid SSL_CERT_FILE: $env:SSL_CERT_FILE" -ForegroundColor Yellow
     $env:SSL_CERT_FILE = $null
     $env:REQUESTS_CA_BUNDLE = $null
 }
 
-# Get script directory
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = Split-Path -Parent $ScriptDir
 $IngestionDir = Join-Path $ProjectRoot "src\ingestion-service"
@@ -28,7 +22,6 @@ $MLEngineDir = Join-Path $ProjectRoot "src\ml-engine"
 Write-Host "=== KokOps Local Development Setup (PowerShell) ===" -ForegroundColor Cyan
 Write-Host ""
 
-# Function to setup Python virtual environment
 function Setup-Venv {
     param(
         [string]$ServiceDir,
@@ -47,7 +40,6 @@ function Setup-Venv {
     $ActivateScript = Join-Path $VenvPath "Scripts\Activate.ps1"
     & $ActivateScript
     
-    # Try normal pip install first, fallback to trusted hosts if SSL fails
     $RequirementsFile = Join-Path $ServiceDir "requirements.txt"
     try {
         pip install -q -r $RequirementsFile 2>&1 | Out-Null
@@ -60,7 +52,6 @@ function Setup-Venv {
     deactivate
 }
 
-# Setup virtual environments based on selection
 switch ($Service) {
     "ingestion" { Setup-Venv -ServiceDir $IngestionDir -ServiceName "ingestion-service" }
     "processing" { Setup-Venv -ServiceDir $ProcessingDir -ServiceName "processing-service" }
@@ -74,14 +65,12 @@ switch ($Service) {
     }
 }
 
-# Start infrastructure
 Write-Host "[2/4] Starting infrastructure (Kafka, PostgreSQL, Kafka UI)..." -ForegroundColor Yellow
 Set-Location $ProjectRoot
 docker compose up -d zookeeper kafka postgres kafka-ui
 
 Write-Host "    Waiting for services to be healthy..."
 
-# Wait for Kafka (temporarily allow errors during health check loop)
 Write-Host "    - Waiting for Kafka..."
 $prevErrorAction = $ErrorActionPreference
 $ErrorActionPreference = "SilentlyContinue"
@@ -92,7 +81,6 @@ do {
 $ErrorActionPreference = $prevErrorAction
 Write-Host "    - Kafka is ready!" -ForegroundColor Green
 
-# Wait for PostgreSQL
 Write-Host "    - Waiting for PostgreSQL..."
 $prevErrorAction = $ErrorActionPreference
 $ErrorActionPreference = "SilentlyContinue"
@@ -110,11 +98,9 @@ Write-Host "  Kafka UI:     http://localhost:8080"
 Write-Host "  PostgreSQL:   localhost:5434 (user: kokops, password: kokops_dev)"
 Write-Host ""
 
-# Common environment variables
 $env:KAFKA_BOOTSTRAP_SERVERS = "localhost:29092"
 $env:KAFKA_TOPIC = "btc-ticks"
 
-# Start services based on selection
 switch ($Service) {
     "ingestion" {
         Write-Host "[4/4] Starting ingestion service..." -ForegroundColor Yellow

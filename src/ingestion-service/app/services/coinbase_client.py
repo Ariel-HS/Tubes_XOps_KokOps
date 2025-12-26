@@ -1,5 +1,6 @@
 import asyncio
 import json
+import ssl
 from datetime import datetime, timezone
 from typing import Callable
 import websockets
@@ -9,31 +10,14 @@ from app.config import settings
 
 
 class CoinbaseWebSocketClient:
-    """
-    Coinbase WebSocket client.
-
-    Connects to Coinbase Exchange WebSocket API and receives real-time ticker data.
-    Implements automatic reconnection on connection loss.
-    """
 
     def __init__(self, on_message: Callable[[dict], None]):
-        """
-        Initialize WebSocket client.
-
-        Args:
-            on_message: Callback function called for each received message
-        """
         self._on_message = on_message
         self._websocket = None
         self._is_running = False
         self._reconnect_delay = settings.WS_RECONNECT_DELAY
 
     async def connect(self) -> None:
-        """
-        Connect to Coinbase WebSocket and start streaming.
-
-        Implements exponential backoff for reconnection.
-        """
         self._is_running = True
 
         while self._is_running:
@@ -47,29 +31,33 @@ class CoinbaseWebSocketClient:
                 await self._handle_reconnect()
 
     async def _run_connection(self) -> None:
-        """Establish connection and process messages."""
+        ssl_context = None
+        if settings.COINBASE_WS_URL.startswith("wss://"):
+            ssl_context = ssl.create_default_context()
+            if not settings.SSL_VERIFY:
+                ssl_context.check_hostname = False
+                ssl_context.verify_mode = ssl.CERT_NONE
+                print("WARNING: SSL verification disabled - for development only!")
+
         async with websockets.connect(
             settings.COINBASE_WS_URL,
             ping_interval=settings.WS_PING_INTERVAL,
             ping_timeout=settings.WS_PING_TIMEOUT,
+            ssl=ssl_context,
         ) as ws:
             self._websocket = ws
-            # Reset to initial delay on successful connection
             self._reconnect_delay = settings.WS_RECONNECT_DELAY
 
             print(f"Connected to {settings.COINBASE_WS_URL}")
 
-            # Subscribe to ticker channel
             await self._subscribe(ws)
 
-            # Process messages
             async for message in ws:
                 if not self._is_running:
                     break
                 await self._process_message(message)
 
     async def _subscribe(self, ws) -> None:
-        """Send subscription message for ticker data."""
         subscribe_msg: dict[str, list[str] | str] = {
             "type": "subscribe",
             "product_ids": settings.product_ids_list,
@@ -80,17 +68,10 @@ class CoinbaseWebSocketClient:
         print(f"Subscribed to: {settings.product_ids_list}")
 
     async def _process_message(self, raw_message: str) -> None:
-        """
-        Process received WebSocket message.
-
-        Filters for ticker messages and calls the callback.
-        """
         try:
             message = json.loads(raw_message)
 
-            # Filter for ticker messages only
             if message.get("type") == "ticker":
-                # Normalize message format
                 normalized = self._normalize_ticker(message)
                 self._on_message(normalized)
 
@@ -98,12 +79,6 @@ class CoinbaseWebSocketClient:
             print(f"JSON decode error: {e}")
 
     def _normalize_ticker(self, message: dict) -> dict:
-        """
-        Normalize ticker message to standard format.
-
-        Returns:
-            Normalized dict with: product_id, price, volume, time, side
-        """
         return {
             "product_id": message.get("product_id"),
             "price": float(message.get("price", 0)),
@@ -116,21 +91,18 @@ class CoinbaseWebSocketClient:
         }
 
     async def _handle_reconnect(self) -> None:
-        """Handle reconnection with exponential backoff."""
         if not self._is_running:
             return
 
         print(f"Reconnecting in {self._reconnect_delay} seconds")
         await asyncio.sleep(self._reconnect_delay)
 
-        # Exponential backoff up to max delay from env
         self._reconnect_delay = min(
             self._reconnect_delay * 2,
             settings.WS_MAX_RECONNECT_DELAY,
         )
 
     async def close(self) -> None:
-        """Close WebSocket connection."""
         self._is_running = False
         if self._websocket:
             await self._websocket.close()
