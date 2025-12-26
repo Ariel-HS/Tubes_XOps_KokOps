@@ -220,9 +220,9 @@ deploy-ingestion-processing-inference-service:
     - kubectl apply -f ingestion.yaml
     - kubectl apply -f processing.yaml
     - kubectl apply -f inference.yaml
-    - kubectl set image deployment/ingestion-service ingestion-service=${INGESTION_IMAGE}:${CI_COMMIT_SHA}
-    - kubectl set image deployment/processing-service processing-service=${PROCESSING_IMAGE}:${CI_COMMIT_SHA}
-    - kubectl set image deployment/inference-service inference-service=${INFERENCE_IMAGE}:${CI_COMMIT_SHA}
+    # - kubectl set image deployment/ingestion-service ingestion-service=${INGESTION_IMAGE}:${CI_COMMIT_SHA}
+    # - kubectl set image deployment/processing-service processing-service=${PROCESSING_IMAGE}:${CI_COMMIT_SHA}
+    # - kubectl set image deployment/inference-service inference-service=${INFERENCE_IMAGE}:${CI_COMMIT_SHA}
   only:
     - main
 
@@ -232,6 +232,6 @@ deploy-frontend-service:
   script:
     - cd src/k8s
     - kubectl apply -f frontend.yaml
-    - kubectl set image deployment/frontend frontend=${INFERENCE_IMAGE}:${CI_COMMIT_SHA}
+    # - kubectl set image deployment/frontend frontend=${FRONTEND_IMAGE}:${CI_COMMIT_SHA}
   only:
     - main
