@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: inference-service
-          image: gitlab.itb.ac.id:5050/xops-group-5/kokops/inference-service:${CI_COMMIT_SHA}
+          image: gitlab.itb.ac.id:5050/xops-group-5/kokops/inference-service:${CI_COMMIT_SHORT_SHA}
           imagePullPolicy: IfNotPresent
           env:
             - name: PYTHONUNBUFFERED
@@ -22,5 +22,3 @@ spec:
           envFrom:
             - configMapRef:
                 name: inference-service-config
-          imagePullSecrets:
-            - name: gitlab-registry-secret  

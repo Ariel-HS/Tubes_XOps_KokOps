@@ -231,7 +231,7 @@ deploy-frontend-service:
   image: bitnami/kubectl:latest
   script:
     - cd src/k8s
-    - kubectl kustomize edit set image gitlab.itb.ac.id:5050/xops-group-5/kokops/frontend:${CI_COMMIT_SHA}
-    - kubectl apply -k .
+    - kubectl apply -f frontend.yaml
+    # - kubectl set image deployment/frontend frontend=${FRONTEND_IMAGE}:${CI_COMMIT_SHA}
   only:
     - main

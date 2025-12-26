@@ -26,8 +26,3 @@ resources:
   # MLOps
   - mlflow/deployment.yaml
   - ml-engine/deployment.yaml
-
-images:
-  - name: gitlab.itb.ac.id:5050/xops-group-5/kokops/frontend 
-    newName: gitlab.itb.ac.id:5050/xops-group-5/kokops/frontend
-    newTag: TEMP_TAG # will be replaced by the CI
