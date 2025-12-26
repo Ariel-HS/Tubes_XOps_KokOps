@@ -211,7 +211,7 @@ push-ingestion:
   image: docker:24.0.7
   services:
     - docker:24.0.7-dind
-  needs: [test-ingestion]
+  needs: [test-ingestion-service]
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
   before_script:
@@ -233,7 +233,7 @@ push-processing:
   image: docker:24.0.7
   services:
     - docker:24.0.7-dind
-  needs: [test-processing]
+  needs: [test-processing-service]
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
   before_script:
@@ -255,7 +255,7 @@ push-inference:
   image: docker:24.0.7
   services:
     - docker:24.0.7-dind
-  needs: [test-inference]
+  needs: [test-inference-service]
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
   before_script:
