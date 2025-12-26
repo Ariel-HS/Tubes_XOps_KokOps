@@ -184,22 +184,21 @@ test-inference-service:
 # ============================================================
 # PUSH STAGE (LATEST TAG - MAIN ONLY)
 # ============================================================
-push-frontend-latest:
+push-frontend:
   stage: push
   image: docker:24.0.7
   services:
     - docker:24.0.7-dind
-  needs:
-    - job: build-frontend
-      artifacts: true
-    - job: test-frontend
+  needs: [test-frontend]
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
   before_script:
-    - docker load -i ${ARTIFACT_DIR}/frontend-image.tar
-    - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
+    - echo "$CI_REGISTRY_PASSWORD" | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
   script:
+    - cd src/frontend
+    - docker build -t ${FRONTEND_IMAGE}:${CI_COMMIT_SHA} .
     - docker tag ${FRONTEND_IMAGE}:${CI_COMMIT_SHA} ${FRONTEND_IMAGE}:latest
+    - docker push ${FRONTEND_IMAGE}:${CI_COMMIT_SHA}
     - docker push ${FRONTEND_IMAGE}:latest
   # only:
   #   refs:
@@ -207,22 +206,21 @@ push-frontend-latest:
   #   changes:
   #     - src/frontend/**/*
 
-push-ingestion-latest:
+push-ingestion:
   stage: push
   image: docker:24.0.7
   services:
     - docker:24.0.7-dind
-  needs:
-    - job: build-ingestion-service
-      artifacts: true
-    - job: test-ingestion-service
+  needs: [test-ingestion]
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
   before_script:
-    - docker load -i ${ARTIFACT_DIR}/ingestion-image.tar
-    - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
+    - echo "$CI_REGISTRY_PASSWORD" | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
   script:
+    - cd src/ingestion-service
+    - docker build -t ${INGESTION_IMAGE}:${CI_COMMIT_SHA} .
     - docker tag ${INGESTION_IMAGE}:${CI_COMMIT_SHA} ${INGESTION_IMAGE}:latest
+    - docker push ${INGESTION_IMAGE}:${CI_COMMIT_SHA}
     - docker push ${INGESTION_IMAGE}:latest
   # only:
   #   refs:
@@ -230,22 +228,21 @@ push-ingestion-latest:
   #   changes:
   #     - src/ingestion-latest/**/*
 
-push-processing-latest:
+push-processing:
   stage: push
   image: docker:24.0.7
   services:
     - docker:24.0.7-dind
-  needs:
-    - job: build-processing-service
-      artifacts: true
-    - job: test-processing-service
+  needs: [test-processing]
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
   before_script:
-    - docker load -i ${ARTIFACT_DIR}/processing-image.tar
-    - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
+    - echo "$CI_REGISTRY_PASSWORD" | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
   script:
+    - cd src/processing-service
+    - docker build -t ${PROCESSING_IMAGE}:${CI_COMMIT_SHA} .
     - docker tag ${PROCESSING_IMAGE}:${CI_COMMIT_SHA} ${PROCESSING_IMAGE}:latest
+    - docker push ${PROCESSING_IMAGE}:${CI_COMMIT_SHA}
     - docker push ${PROCESSING_IMAGE}:latest
   # only:
   #   refs:
@@ -253,21 +250,21 @@ push-processing-latest:
   #   changes:
   #     - src/processing-latest/**/*
 
-push-inference-latest:
+push-inference:
   stage: push
   image: docker:24.0.7
   services:
     - docker:24.0.7-dind
-  needs:
-    - build-inference-service
-    - test-inference-service
+  needs: [test-inference]
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
   before_script:
-    - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
+    - echo "$CI_REGISTRY_PASSWORD" | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
   script:
-    - docker pull ${INFERENCE_IMAGE}:${CI_COMMIT_SHA}
+    - cd src/inference-service
+    - docker build -t ${INFERENCE_IMAGE}:${CI_COMMIT_SHA} .
     - docker tag ${INFERENCE_IMAGE}:${CI_COMMIT_SHA} ${INFERENCE_IMAGE}:latest
+    - docker push ${INFERENCE_IMAGE}:${CI_COMMIT_SHA}
     - docker push ${INFERENCE_IMAGE}:latest
   # only:
   #   refs:
