@@ -5,6 +5,7 @@ variables:
   FRONTEND_IMAGE: ${CI_REGISTRY_IMAGE}/frontend
   INGESTION_IMAGE: ${CI_REGISTRY_IMAGE}/ingestion-service
   PROCESSING_IMAGE: ${CI_REGISTRY_IMAGE}/processing-service
+  INFERENCE_IMAGE: ${CI_REGISTRY_IMAGE}/inference-service
   ARTIFACT_DIR: artifacts
 
 stages:
@@ -85,6 +86,29 @@ build-processing-service:
   #     - main
   #     - merge_requests
 
+build-inference-service:
+  stage: build
+  image: docker:24.0.7
+  services:
+    - docker:24.0.7-dind
+  before_script:
+    - docker info
+    - mkdir -p ${ARTIFACT_DIR}
+  script:
+    - cd src/inference-service
+    - docker build -t ${INFERENCE_IMAGE}:${CI_COMMIT_SHA} .
+    - docker save ${INFERENCE_IMAGE}:${CI_COMMIT_SHA} > ${CI_PROJECT_DIR}/${ARTIFACT_DIR}/inference-image.tar
+  artifacts:
+    paths:
+      - ${ARTIFACT_DIR}/inference-image.tar
+    expire_in: 1 hour
+  # only:
+  #   changes:
+  #     - src/inference-service/**/*
+  #   refs:
+  #     - main
+  #     - merge_requests
+
 # ============================================================
 # TEST STAGE
 # ============================================================
@@ -139,6 +163,24 @@ test-processing-service:
   # only:
   #   changes:
   #     - src/processing-service/**/*
+  #   refs:
+  #     - main
+  #     - merge_requests
+
+test-inference-service:
+  stage: test
+  image: python:3.11-slim
+  needs:
+    - build-inference-service
+  before_script:
+    - cd src/inference-service
+    - pip install -r requirements.txt
+    - pip install pytest pytest-asyncio httpx
+  script:
+    - python -m pytest tests/ -v --tb=short
+  # only:
+  #   changes:
+  #     - src/inference-service/**/*
   #   refs:
   #     - main
   #     - merge_requests
@@ -216,6 +258,29 @@ push-processing-latest:
   #   changes:
   #     - src/processing-latest/**/*
 
+push-inference-latest:
+  stage: push
+  image: docker:24.0.7
+  services:
+    - docker:24.0.7-dind
+  needs:
+    - job: build-inference-service
+      artifacts: true
+    - job: test-inference-service
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  before_script:
+    - docker load -i ${ARTIFACT_DIR}/inference-image.tar
+    - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
+  script:
+    - docker tag ${INFERENCE_IMAGE}:${CI_COMMIT_SHA} ${INFERENCE_IMAGE}:latest
+    - docker push ${INFERENCE_IMAGE}:latest
+  # only:
+  #   refs:
+  #     - main
+  #   changes:
+  #     - src/inference-service/**/*
+
 # ============================================================
 # DEPLOY STAGE
 # ============================================================
@@ -247,8 +312,10 @@ deploy-ingestion-processing-service:
     - kubectl apply -f topic.yaml
     - kubectl apply -f ingestion.yaml
     - kubectl apply -f processing.yaml
+    - kubectl apply -f inference.yaml
     - kubectl set image deployment/ingestion-service ingestion-service=${INGESTION_IMAGE}:latest
     - kubectl set image deployment/processing-service processing-service=${PROCESSING_IMAGE}:latest
+    - kubectl set image deployment/inference-service inference-service=${INFERENCE_IMAGE}:latest
   # tags:
   #   - xops
   only:
