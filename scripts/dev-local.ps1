@@ -9,6 +9,14 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# Fix SSL Certificate issue (PostgreSQL sets invalid SSL_CERT_FILE)
+# This prevents pip from installing packages
+if ($env:SSL_CERT_FILE -and -not (Test-Path $env:SSL_CERT_FILE)) {
+    Write-Host "[FIX] Clearing invalid SSL_CERT_FILE: $env:SSL_CERT_FILE" -ForegroundColor Yellow
+    $env:SSL_CERT_FILE = $null
+    $env:REQUESTS_CA_BUNDLE = $null
+}
+
 # Get script directory
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = Split-Path -Parent $ScriptDir
@@ -38,7 +46,17 @@ function Setup-Venv {
     Write-Host "  Installing dependencies for $ServiceName..."
     $ActivateScript = Join-Path $VenvPath "Scripts\Activate.ps1"
     & $ActivateScript
-    pip install -q -r (Join-Path $ServiceDir "requirements.txt")
+    
+    # Try normal pip install first, fallback to trusted hosts if SSL fails
+    $RequirementsFile = Join-Path $ServiceDir "requirements.txt"
+    try {
+        pip install -q -r $RequirementsFile 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "pip failed" }
+    } catch {
+        Write-Host "  [WARN] pip failed, retrying with trusted hosts..." -ForegroundColor Yellow
+        pip install -q --trusted-host pypi.org --trusted-host pypi.python.org --trusted-host files.pythonhosted.org -r $RequirementsFile
+    }
+    
     deactivate
 }
 
@@ -156,48 +174,48 @@ switch ($Service) {
     "all" {
         Write-Host "[4/4] Starting all services (run in separate PowerShell windows)" -ForegroundColor Yellow
         Write-Host ""
-        Write-Host "Run these commands in separate PowerShell windows:" -ForegroundColor Cyan
+        Write-Host "=== FIX SSL (run once if pip fails) ===" -ForegroundColor Red
+        Write-Host '  $env:SSL_CERT_FILE = $null'
+        Write-Host '  pip config set global.trusted-host "pypi.org pypi.python.org files.pythonhosted.org"'
         Write-Host ""
-        Write-Host "  Terminal 1 (Ingestion):" -ForegroundColor White
-        Write-Host "    cd $IngestionDir"
-        Write-Host '    python -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -q -r requirements.txt'
-        Write-Host '    $env:KAFKA_BOOTSTRAP_SERVERS="localhost:29092"'
-        Write-Host '    $env:KAFKA_TOPIC="btc-ticks"'
-        Write-Host '    $env:HOST="0.0.0.0"; $env:PORT="8002"; $env:SERVICE_NAME="ingestion-service"'
-        Write-Host '    $env:COINBASE_WS_URL="wss://ws-feed.exchange.coinbase.com"'
-        Write-Host '    $env:COINBASE_PRODUCT_IDS="BTC-USD"'
-        Write-Host "    uvicorn main:app --host 0.0.0.0 --port 8002 --reload"
+        Write-Host "========================================" -ForegroundColor Cyan
+        Write-Host "  TERMINAL 1 - INGESTION (port 8002)" -ForegroundColor Cyan  
+        Write-Host "========================================" -ForegroundColor Cyan
+        Write-Host "cd $IngestionDir"
+        Write-Host 'if (-not (Test-Path .venv)) { python -m venv .venv }'
+        Write-Host '.\.venv\Scripts\Activate.ps1; pip install -q -r requirements.txt'
+        Write-Host '$env:KAFKA_BOOTSTRAP_SERVERS="localhost:29092"; $env:KAFKA_TOPIC="btc-ticks"'
+        Write-Host '$env:COINBASE_WS_URL="wss://ws-feed.exchange.coinbase.com"; $env:COINBASE_PRODUCT_IDS="BTC-USD"'
+        Write-Host 'python -m uvicorn main:app --host 0.0.0.0 --port 8002 --reload'
         Write-Host ""
-        Write-Host "  Terminal 2 (Processing):" -ForegroundColor White
-        Write-Host "    cd $ProcessingDir"
-        Write-Host '    python -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -q -r requirements.txt'
-        Write-Host '    $env:KAFKA_BOOTSTRAP_SERVERS="localhost:29092"; $env:KAFKA_TOPIC="btc-ticks"'
-        Write-Host '    $env:KAFKA_CONSUMER_GROUP="processing-group"'
-        Write-Host '    $env:DATABASE_URL="postgresql://kokops:kokops_dev@localhost:5434/kokops"'
-        Write-Host '    $env:HOST="0.0.0.0"; $env:PORT="8003"; $env:SERVICE_NAME="processing-service"'
-        Write-Host "    uvicorn main:app --host 0.0.0.0 --port 8003 --reload"
+        Write-Host "========================================" -ForegroundColor Cyan
+        Write-Host "  TERMINAL 2 - PROCESSING (port 8003)" -ForegroundColor Cyan
+        Write-Host "========================================" -ForegroundColor Cyan
+        Write-Host "cd $ProcessingDir"
+        Write-Host 'if (-not (Test-Path .venv)) { python -m venv .venv }'
+        Write-Host '.\.venv\Scripts\Activate.ps1; pip install -q -r requirements.txt'
+        Write-Host '$env:KAFKA_BOOTSTRAP_SERVERS="localhost:29092"; $env:KAFKA_TOPIC="btc-ticks"'
+        Write-Host '$env:KAFKA_CONSUMER_GROUP="processing-group"'
+        Write-Host '$env:DATABASE_URL="postgresql://kokops:kokops_dev@localhost:5434/kokops"'
+        Write-Host 'python -m uvicorn main:app --host 0.0.0.0 --port 8003 --reload'
         Write-Host ""
-        Write-Host "  Terminal 3 (ML Engine) [PRIMARY - for Frontend]:" -ForegroundColor Green
-        Write-Host "    cd $MLEngineDir"
-        Write-Host '    python -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -q -r requirements.txt'
-        Write-Host '    $env:DATABASE_URL="postgresql://kokops:kokops_dev@localhost:5434/kokops"'
-        Write-Host '    $env:MLFLOW_TRACKING_URI="http://localhost:5000"'
-        Write-Host '    $env:HOST="0.0.0.0"; $env:PORT="8004"; $env:SERVICE_NAME="ml-engine"'
-        Write-Host "    uvicorn main:app --host 0.0.0.0 --port 8004 --reload"
+        Write-Host "========================================" -ForegroundColor Green
+        Write-Host "  TERMINAL 3 - ML ENGINE (port 8004)" -ForegroundColor Green
+        Write-Host "========================================" -ForegroundColor Green
+        Write-Host "cd $MLEngineDir"
+        Write-Host 'if (-not (Test-Path .venv)) { python -m venv .venv }'
+        Write-Host '.\.venv\Scripts\Activate.ps1; pip install -q -r requirements.txt'
+        Write-Host '$env:DATABASE_URL="postgresql://kokops:kokops_dev@localhost:5434/kokops"'
+        Write-Host '$env:MLFLOW_TRACKING_URI="http://localhost:5000"'
+        Write-Host 'python -m uvicorn main:app --host 0.0.0.0 --port 8004 --reload'
         Write-Host ""
-        Write-Host "  Terminal 4 (Inference - DEPRECATED, optional):" -ForegroundColor DarkGray
-        Write-Host "    cd $InferenceDir"
-        Write-Host '    python -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -q -r requirements.txt'
-        Write-Host '    $env:DATABASE_URL="postgresql://kokops:kokops_dev@localhost:5434/kokops"'
-        Write-Host '    $env:HOST="0.0.0.0"; $env:PORT="8001"; $env:SERVICE_NAME="inference-service"'
-        Write-Host "    uvicorn main:app --host 0.0.0.0 --port 8001 --reload"
+        Write-Host "========================================" -ForegroundColor Cyan
+        Write-Host "  TERMINAL 4 - FRONTEND (port 5173)" -ForegroundColor Cyan
+        Write-Host "========================================" -ForegroundColor Cyan
+        Write-Host "cd $ProjectRoot\src\frontend"
+        Write-Host 'npm install; npm run dev'
         Write-Host ""
-        Write-Host "  Terminal 5 (Frontend):" -ForegroundColor White
-        Write-Host "    cd $ProjectRoot\src\frontend"
-        Write-Host "    npm install"
-        Write-Host "    npm run dev"
-        Write-Host ""
-        Write-Host "NOTE: Frontend sekarang connect ke ML Engine (port 8004), bukan inference-service" -ForegroundColor Yellow
+        Write-Host "NOTE: Copy each line separately!" -ForegroundColor Yellow
         Write-Host ""
     }
 }
