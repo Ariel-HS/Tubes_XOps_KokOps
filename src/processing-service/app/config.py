@@ -15,9 +15,9 @@ class Settings(BaseSettings):
     )
 
     # Server configuration
-    HOST: str
-    PORT: int
-    SERVICE_NAME: str
+    HOST: str = "0.0.0.0"
+    PORT: int = 8003
+    SERVICE_NAME: str = "processing-service"
 
     # Kafka consumer configuration
     KAFKA_BOOTSTRAP_SERVERS: str

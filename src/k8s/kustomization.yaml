@@ -1,2 +1,11 @@
 resources:
   - frontend.yaml
+  - postgres/storage.yaml
+  - postgres/deployment.yaml
+  - postgres/service.yaml
+  - kafka/cluster.yaml
+  - kafka/topic.yaml
+  - kafka/ingestion.yaml
+  - kafka/processing.yaml
+  - mlflow/deployment.yaml
+  - ml-engine/deployment.yaml

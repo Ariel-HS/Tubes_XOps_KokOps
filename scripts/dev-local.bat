@@ -113,6 +113,7 @@ if "%SERVICE%"=="all" goto :run_all
 echo [4/4] Starting ingestion service...
 cd /d "%INGESTION_DIR%"
 call .venv\Scripts\activate.bat
+# pip install -r requirement.txt
 set "HOST=0.0.0.0"
 set "PORT=8002"
 set "SERVICE_NAME=ingestion-service-local"

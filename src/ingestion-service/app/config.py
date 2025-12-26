@@ -15,8 +15,8 @@ class Settings(BaseSettings):
     )
 
     # Server configuration
-    HOST: str
-    PORT: int
+    HOST: str = "0.0.0.0"
+    PORT: int = 8002
 
     # Kafka configuration
     KAFKA_BOOTSTRAP_SERVERS: str
@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     WS_PING_TIMEOUT: int = 10
 
     # Service identification
-    SERVICE_NAME: str
+    SERVICE_NAME: str = "ingestion-service"
 
     @property
     def product_ids_list(self) -> list[str]:
