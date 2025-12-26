@@ -124,74 +124,74 @@ test-inference-service:
 # PUSH STAGE (PROMOTION)
 # Strategy: Pull SHA tag, Retag to Latest, Push Latest
 # ============================================================
-push-frontend-latest:
-  stage: push
-  image: docker:24.0.7
-  services:
-    - docker:24.0.7-dind
-  needs:
-    - job: build-frontend
-    - job: test-frontend
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
-  before_script:
-    - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
-  script:
-    # CHANGED: Pull from registry instead of loading from file
-    - docker pull ${FRONTEND_IMAGE}:${CI_COMMIT_SHA}
-    - docker tag ${FRONTEND_IMAGE}:${CI_COMMIT_SHA} ${FRONTEND_IMAGE}:latest
-    - docker push ${FRONTEND_IMAGE}:latest
+# push-frontend-latest:
+#   stage: push
+#   image: docker:24.0.7
+#   services:
+#     - docker:24.0.7-dind
+#   needs:
+#     - job: build-frontend
+#     - job: test-frontend
+#   rules:
+#     - if: '$CI_COMMIT_BRANCH == "main"'
+#   before_script:
+#     - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
+#   script:
+#     # CHANGED: Pull from registry instead of loading from file
+#     - docker pull ${FRONTEND_IMAGE}:${CI_COMMIT_SHA}
+#     - docker tag ${FRONTEND_IMAGE}:${CI_COMMIT_SHA} ${FRONTEND_IMAGE}:latest
+#     - docker push ${FRONTEND_IMAGE}:latest
 
-push-ingestion-latest:
-  stage: push
-  image: docker:24.0.7
-  services:
-    - docker:24.0.7-dind
-  needs:
-    - job: build-ingestion-service
-    - job: test-ingestion-service
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
-  before_script:
-    - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
-  script:
-    - docker pull ${INGESTION_IMAGE}:${CI_COMMIT_SHA}
-    - docker tag ${INGESTION_IMAGE}:${CI_COMMIT_SHA} ${INGESTION_IMAGE}:latest
-    - docker push ${INGESTION_IMAGE}:latest
+# push-ingestion-latest:
+#   stage: push
+#   image: docker:24.0.7
+#   services:
+#     - docker:24.0.7-dind
+#   needs:
+#     - job: build-ingestion-service
+#     - job: test-ingestion-service
+#   rules:
+#     - if: '$CI_COMMIT_BRANCH == "main"'
+#   before_script:
+#     - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
+#   script:
+#     - docker pull ${INGESTION_IMAGE}:${CI_COMMIT_SHA}
+#     - docker tag ${INGESTION_IMAGE}:${CI_COMMIT_SHA} ${INGESTION_IMAGE}:latest
+#     - docker push ${INGESTION_IMAGE}:latest
 
-push-processing-latest:
-  stage: push
-  image: docker:24.0.7
-  services:
-    - docker:24.0.7-dind
-  needs:
-    - job: build-processing-service
-    - job: test-processing-service
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
-  before_script:
-    - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
-  script:
-    - docker pull ${PROCESSING_IMAGE}:${CI_COMMIT_SHA}
-    - docker tag ${PROCESSING_IMAGE}:${CI_COMMIT_SHA} ${PROCESSING_IMAGE}:latest
-    - docker push ${PROCESSING_IMAGE}:latest
+# push-processing-latest:
+#   stage: push
+#   image: docker:24.0.7
+#   services:
+#     - docker:24.0.7-dind
+#   needs:
+#     - job: build-processing-service
+#     - job: test-processing-service
+#   rules:
+#     - if: '$CI_COMMIT_BRANCH == "main"'
+#   before_script:
+#     - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
+#   script:
+#     - docker pull ${PROCESSING_IMAGE}:${CI_COMMIT_SHA}
+#     - docker tag ${PROCESSING_IMAGE}:${CI_COMMIT_SHA} ${PROCESSING_IMAGE}:latest
+#     - docker push ${PROCESSING_IMAGE}:latest
 
-push-inference-latest:
-  stage: push
-  image: docker:24.0.7
-  services:
-    - docker:24.0.7-dind
-  needs:
-    - build-inference-service
-    - test-inference-service
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
-  before_script:
-    - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
-  script:
-    - docker pull ${INFERENCE_IMAGE}:${CI_COMMIT_SHA}
-    - docker tag ${INFERENCE_IMAGE}:${CI_COMMIT_SHA} ${INFERENCE_IMAGE}:latest
-    - docker push ${INFERENCE_IMAGE}:latest
+# push-inference-latest:
+#   stage: push
+#   image: docker:24.0.7
+#   services:
+#     - docker:24.0.7-dind
+#   needs:
+#     - build-inference-service
+#     - test-inference-service
+#   rules:
+#     - if: '$CI_COMMIT_BRANCH == "main"'
+#   before_script:
+#     - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
+#   script:
+#     - docker pull ${INFERENCE_IMAGE}:${CI_COMMIT_SHA}
+#     - docker tag ${INFERENCE_IMAGE}:${CI_COMMIT_SHA} ${INFERENCE_IMAGE}:latest
+#     - docker push ${INFERENCE_IMAGE}:latest
 
 # ============================================================
 # DEPLOY STAGE
@@ -220,8 +220,10 @@ deploy-ingestion-processing-service:
     - kubectl apply -f ingestion.yaml
     - kubectl apply -f processing.yaml
     - kubectl apply -f inference.yaml
+    - kubectl apply -f frontend.yaml
     - kubectl set image deployment/ingestion-service ingestion-service=${INGESTION_IMAGE}:latest
     - kubectl set image deployment/processing-service processing-service=${PROCESSING_IMAGE}:latest
     - kubectl set image deployment/inference-service inference-service=${INFERENCE_IMAGE}:latest
+    - kubectl set image deployment/frontend inference-service=${INFERENCE_IMAGE}:${CI_COMMIT_SHA}
   only:
     - main
