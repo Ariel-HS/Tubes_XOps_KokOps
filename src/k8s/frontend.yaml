@@ -16,7 +16,7 @@ spec:
         - name: gitlab-registry-secret
       containers:
         - name: frontend
-          image: gitlab.informatika.org:4567/xops-group-5/kokops/frontend:latest
+          image: gitlab.informatika.org:5050/xops-group-5/kokops/frontend:latest
           imagePullPolicy: Always
           ports:
             - containerPort: 80
