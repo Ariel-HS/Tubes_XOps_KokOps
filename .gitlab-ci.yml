@@ -29,7 +29,7 @@ build-frontend:
     - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
   script:
     - cd src/frontend
-    - docker build -t ${FRONTEND_IMAGE}:${CI_COMMIT_SHA} .
+    - docker build --no-cache -t ${FRONTEND_IMAGE}:${CI_COMMIT_SHA} .
     # CHANGED: Push immediately instead of saving to tar
     - docker push ${FRONTEND_IMAGE}:${CI_COMMIT_SHA}
 
