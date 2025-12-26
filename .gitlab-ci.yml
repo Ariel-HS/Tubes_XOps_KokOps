@@ -93,15 +93,11 @@ build-inference-service:
     - docker:24.0.7-dind
   before_script:
     - docker info
-    - mkdir -p ${ARTIFACT_DIR}
+    - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
   script:
     - cd src/inference-service
     - docker build -t ${INFERENCE_IMAGE}:${CI_COMMIT_SHA} .
-    - docker save ${INFERENCE_IMAGE}:${CI_COMMIT_SHA} > ${CI_PROJECT_DIR}/${ARTIFACT_DIR}/inference-image.tar
-  artifacts:
-    paths:
-      - ${ARTIFACT_DIR}/inference-image.tar
-    expire_in: 1 hour
+    - docker push ${INFERENCE_IMAGE}:${CI_COMMIT_SHA}
   # only:
   #   changes:
   #     - src/inference-service/**/*
@@ -205,7 +201,6 @@ push-frontend-latest:
   script:
     - docker tag ${FRONTEND_IMAGE}:${CI_COMMIT_SHA} ${FRONTEND_IMAGE}:latest
     - docker push ${FRONTEND_IMAGE}:latest
-
   # only:
   #   refs:
   #     - main
@@ -264,15 +259,14 @@ push-inference-latest:
   services:
     - docker:24.0.7-dind
   needs:
-    - job: build-inference-service
-      artifacts: true
-    - job: test-inference-service
+    - build-inference-service
+    - test-inference-service
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
   before_script:
-    - docker load -i ${ARTIFACT_DIR}/inference-image.tar
     - echo ${CI_REGISTRY_PASSWORD} | docker login ${CI_REGISTRY} -u ${CI_REGISTRY_USER} --password-stdin
   script:
+    - docker pull ${INFERENCE_IMAGE}:${CI_COMMIT_SHA}
     - docker tag ${INFERENCE_IMAGE}:${CI_COMMIT_SHA} ${INFERENCE_IMAGE}:latest
     - docker push ${INFERENCE_IMAGE}:latest
   # only:
@@ -320,4 +314,3 @@ deploy-ingestion-processing-service:
   #   - xops
   only:
     - main
-
