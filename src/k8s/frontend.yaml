@@ -1,16 +1,31 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: frontend-config
+data:
+  # These values are injected at runtime via runtime-env.sh
+  # Use Kubernetes internal DNS for ml-engine (ClusterIP)
+  # Use Minikube IP + NodePort for Superset (browser needs external access)
+  VITE_API_BASE_URL: "http://ml-engine-service:8004"
+  VITE_SUPERSET_URL: ""
+  VITE_SUPERSET_DASHBOARD_ID: ""
+  VITE_ENABLE_MOCK_DATA: "false"
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: kokops-frontend
+  name: frontend
+  labels:
+    app: frontend
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: kokops-frontend
+      app: frontend
   template:
     metadata:
       labels:
-        app: kokops-frontend
+        app: frontend
     spec:
       imagePullSecrets:
         - name: gitlab-registry-secret
@@ -20,8 +35,3 @@ spec:
           imagePullPolicy: Always
           ports:
             - containerPort: 80
-          env:
-            - name: VITE_API_BASE_URL
-              value: "http://ml-engine-service:8004"
-            - name: VITE_SUPERSET_URL
-              value: "http://superset-service:8088"

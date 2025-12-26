@@ -1,0 +1,49 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: superset-config
+data:
+  superset_config.py: |
+    import os
+
+    SECRET_KEY = os.environ.get(
+        "SUPERSET_SECRET_KEY", "kokops_superset_secret_key_change_me"
+    )
+
+    GUEST_TOKEN_JWT_SECRET = os.environ.get(
+        "GUEST_TOKEN_JWT_SECRET", "kokops_guest_token_secret_change_me"
+    )
+    GUEST_TOKEN_JWT_ALGO = "HS256"
+    GUEST_TOKEN_HEADER_NAME = "X-GuestToken"
+    GUEST_TOKEN_JWT_EXP_SECONDS = 300
+
+    SQLALCHEMY_DATABASE_URI = "sqlite:////app/superset_home/superset.db"
+
+    FEATURE_FLAGS = {
+        "EMBEDDABLE_CHARTS": True,
+        "EMBEDDED_SUPERSET": True,
+        "ENABLE_TEMPLATE_PROCESSING": True,
+    }
+
+    ENABLE_CORS = True
+    CORS_OPTIONS = {
+        "supports_credentials": True,
+        "allow_headers": ["*"],
+        "resources": ["/*"],
+        "origins": ["*"],
+    }
+
+    HTTP_HEADERS = {
+        "X-Frame-Options": "ALLOWALL",
+    }
+
+    TALISMAN_ENABLED = False
+
+    SESSION_COOKIE_SAMESITE = "Lax"
+    SESSION_COOKIE_SECURE = False
+    SESSION_COOKIE_HTTPONLY = True
+
+    PUBLIC_ROLE_LIKE = "Gamma"
+    WTF_CSRF_ENABLED = False
+    ROW_LIMIT = 10000
+    CACHE_DEFAULT_TIMEOUT = 60
