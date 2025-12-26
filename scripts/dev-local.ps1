@@ -3,7 +3,7 @@
 
 param(
     [Parameter(Position=0)]
-    [ValidateSet("ingestion", "processing", "inference", "all")]
+    [ValidateSet("ingestion", "processing", "inference", "ml-engine", "all")]
     [string]$Service = "all"
 )
 
@@ -15,6 +15,7 @@ $ProjectRoot = Split-Path -Parent $ScriptDir
 $IngestionDir = Join-Path $ProjectRoot "src\ingestion-service"
 $ProcessingDir = Join-Path $ProjectRoot "src\processing-service"
 $InferenceDir = Join-Path $ProjectRoot "src\inference-service"
+$MLEngineDir = Join-Path $ProjectRoot "src\ml-engine"
 
 Write-Host "=== KokOps Local Development Setup (PowerShell) ===" -ForegroundColor Cyan
 Write-Host ""
@@ -46,10 +47,12 @@ switch ($Service) {
     "ingestion" { Setup-Venv -ServiceDir $IngestionDir -ServiceName "ingestion-service" }
     "processing" { Setup-Venv -ServiceDir $ProcessingDir -ServiceName "processing-service" }
     "inference" { Setup-Venv -ServiceDir $InferenceDir -ServiceName "inference-service" }
+    "ml-engine" { Setup-Venv -ServiceDir $MLEngineDir -ServiceName "ml-engine" }
     "all" {
         Setup-Venv -ServiceDir $IngestionDir -ServiceName "ingestion-service"
         Setup-Venv -ServiceDir $ProcessingDir -ServiceName "processing-service"
         Setup-Venv -ServiceDir $InferenceDir -ServiceName "inference-service"
+        Setup-Venv -ServiceDir $MLEngineDir -ServiceName "ml-engine"
     }
 }
 
@@ -133,6 +136,23 @@ switch ($Service) {
         $env:DEFAULT_PRODUCT_ID = "BTC-USD"
         python -m uvicorn main:app --host 0.0.0.0 --port 8001 --reload
     }
+    "ml-engine" {
+        Write-Host "[4/4] Starting ML Engine service..." -ForegroundColor Yellow
+        Set-Location $MLEngineDir
+        & ".venv\Scripts\Activate.ps1"
+        $env:HOST = "0.0.0.0"
+        $env:PORT = "8004"
+        $env:SERVICE_NAME = "ml-engine-local"
+        $env:DATABASE_URL = "postgresql://kokops:kokops_dev@localhost:5434/kokops"
+        $env:MLFLOW_TRACKING_URI = "http://localhost:5000"
+        $env:MLFLOW_EXPERIMENT_NAME = "cryzen-crypto-prediction"
+        $env:MODEL_NAME = "cryzen-signal-model"
+        $env:SMA_SHORT_WINDOW = "5"
+        $env:SMA_LONG_WINDOW = "20"
+        $env:MIN_CANDLES_REQUIRED = "20"
+        $env:DEFAULT_PRODUCT_ID = "BTC-USD"
+        python -m uvicorn main:app --host 0.0.0.0 --port 8004 --reload
+    }
     "all" {
         Write-Host "[4/4] Starting all services (run in separate PowerShell windows)" -ForegroundColor Yellow
         Write-Host ""
@@ -157,12 +177,27 @@ switch ($Service) {
         Write-Host '    $env:HOST="0.0.0.0"; $env:PORT="8003"; $env:SERVICE_NAME="processing-service"'
         Write-Host "    uvicorn main:app --host 0.0.0.0 --port 8003 --reload"
         Write-Host ""
-        Write-Host "  Terminal 3 (Inference):" -ForegroundColor White
+        Write-Host "  Terminal 3 (ML Engine) [PRIMARY - for Frontend]:" -ForegroundColor Green
+        Write-Host "    cd $MLEngineDir"
+        Write-Host '    python -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -q -r requirements.txt'
+        Write-Host '    $env:DATABASE_URL="postgresql://kokops:kokops_dev@localhost:5434/kokops"'
+        Write-Host '    $env:MLFLOW_TRACKING_URI="http://localhost:5000"'
+        Write-Host '    $env:HOST="0.0.0.0"; $env:PORT="8004"; $env:SERVICE_NAME="ml-engine"'
+        Write-Host "    uvicorn main:app --host 0.0.0.0 --port 8004 --reload"
+        Write-Host ""
+        Write-Host "  Terminal 4 (Inference - DEPRECATED, optional):" -ForegroundColor DarkGray
         Write-Host "    cd $InferenceDir"
         Write-Host '    python -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -q -r requirements.txt'
         Write-Host '    $env:DATABASE_URL="postgresql://kokops:kokops_dev@localhost:5434/kokops"'
         Write-Host '    $env:HOST="0.0.0.0"; $env:PORT="8001"; $env:SERVICE_NAME="inference-service"'
         Write-Host "    uvicorn main:app --host 0.0.0.0 --port 8001 --reload"
+        Write-Host ""
+        Write-Host "  Terminal 5 (Frontend):" -ForegroundColor White
+        Write-Host "    cd $ProjectRoot\src\frontend"
+        Write-Host "    npm install"
+        Write-Host "    npm run dev"
+        Write-Host ""
+        Write-Host "NOTE: Frontend sekarang connect ke ML Engine (port 8004), bukan inference-service" -ForegroundColor Yellow
         Write-Host ""
     }
 }

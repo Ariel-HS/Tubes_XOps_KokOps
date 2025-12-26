@@ -20,3 +20,8 @@ spec:
           imagePullPolicy: Always
           ports:
             - containerPort: 80
+          env:
+            - name: VITE_API_BASE_URL
+              value: "http://ml-engine-service:8004"
+            - name: VITE_SUPERSET_URL
+              value: "http://superset-service:8088"

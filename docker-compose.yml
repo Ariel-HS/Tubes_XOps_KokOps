@@ -124,11 +124,15 @@ services:
       - kokops-network
     restart: unless-stopped
 
+  # DEPRECATED: inference-service replaced by ml-engine
+  # Keeping for backward compatibility, but frontend now uses ml-engine
   inference-service:
     build:
       context: ./src/inference-service
       dockerfile: Dockerfile
     container_name: kokops-inference
+    profiles:
+      - legacy  # Only starts with: docker compose --profile legacy up
     depends_on:
       postgres:
         condition: service_healthy
@@ -196,6 +200,58 @@ services:
       "
     restart: unless-stopped
 
+  # MLflow for model tracking and registry
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.10.0
+    container_name: kokops-mlflow
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      MLFLOW_BACKEND_STORE_URI: postgresql://${POSTGRES_USER:-kokops}:${POSTGRES_PASSWORD:-kokops_dev}@postgres:5432/mlflow
+      MLFLOW_DEFAULT_ARTIFACT_ROOT: /mlflow/artifacts
+    ports:
+      - "5000:5000"
+    volumes:
+      - mlflow-artifacts:/mlflow/artifacts
+    networks:
+      - kokops-network
+    command: >
+      /bin/bash -c "pip install psycopg2-binary && mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri postgresql://kokops:kokops_dev@postgres:5432/mlflow --default-artifact-root /mlflow/artifacts"
+    restart: unless-stopped
+
+  # ML Engine Service
+  ml-engine:
+    build:
+      context: ./src/ml-engine
+      dockerfile: Dockerfile
+    container_name: kokops-ml-engine
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mlflow:
+        condition: service_started
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8004"
+      SERVICE_NAME: "ml-engine"
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-kokops}:${POSTGRES_PASSWORD:-kokops_dev}@postgres:5432/${POSTGRES_DB:-kokops}"
+      MLFLOW_TRACKING_URI: "http://mlflow:5000"
+      MLFLOW_EXPERIMENT_NAME: "cryzen-crypto-prediction"
+      MODEL_NAME: "cryzen-signal-model"
+      SMA_SHORT_WINDOW: "5"
+      SMA_LONG_WINDOW: "20"
+      MIN_CANDLES_REQUIRED: "20"
+      DEFAULT_PRODUCT_ID: "BTC-USD"
+    ports:
+      - "8004:8004"
+    volumes:
+      - ./src/ml-engine/data:/app/data
+      - ml-models:/app/models
+    networks:
+      - kokops-network
+    restart: unless-stopped
+
   # Frontend Dashboard
   frontend:
     build:
@@ -203,9 +259,10 @@ services:
       dockerfile: Dockerfile
     container_name: kokops-frontend
     depends_on:
-      - inference-service
+      - ml-engine
     environment:
-      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8001}
+      # Now pointing to ml-engine instead of inference-service
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8004}
       VITE_SUPERSET_URL: ${VITE_SUPERSET_URL:-http://localhost:8088}
       VITE_ENABLE_MOCK_DATA: ${VITE_ENABLE_MOCK_DATA:-false}
     ports:
@@ -214,9 +271,33 @@ services:
       - kokops-network
     restart: unless-stopped
 
+  # n8n for workflow automation (scheduled retraining, alerts, etc.)
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: kokops-n8n
+    environment:
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=${N8N_USER:-admin}
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_PASSWORD:-kokops_dev}
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=http://localhost:5678/
+      - GENERIC_TIMEZONE=Asia/Jakarta
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8n-data:/home/node/.n8n
+    networks:
+      - kokops-network
+    restart: unless-stopped
+
 volumes:
   postgres-data:
   superset-data:
+  mlflow-artifacts:
+  ml-models:
+  n8n-data:
 
 networks:
   kokops-network:

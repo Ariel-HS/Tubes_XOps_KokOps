@@ -1,0 +1,248 @@
+================================================================================
+                    CRYZEN ML ENGINE - CHANGELOG & SUMMARY
+                         IF4054 - MLOps Implementation
+                              December 26, 2025
+================================================================================
+
+RINGKASAN PERUBAHAN
+===================
+
+Sebelum ada ml-engine, sistem hanya punya `inference-service` yang:
+- Hanya bisa SMA Crossover prediction (hardcoded)
+- Tidak ada MLflow integration
+- Tidak bisa training/retraining
+- Tidak ada model registry
+
+Sekarang sistem punya `ml-engine` sebagai PRIMARY backend yang:
+- Support ML model (Logistic Regression) + SMA fallback
+- Full MLflow integration (tracking + model registry)
+- Bisa training dari database (/retrain)
+- Bisa warmup training dari CSV Kaggle (/warmup)
+- Compatible dengan frontend yang sudah ada
+
+
+================================================================================
+FILE BARU YANG DIBUAT
+================================================================================
+
+src/ml-engine/
+├── main.py                    # FastAPI app dengan endpoints
+├── requirements.txt           # Dependencies (fastapi, mlflow, sklearn, dll)
+├── Dockerfile                 # Container image
+├── README.md                  # Dokumentasi lengkap MLOps
+├── .env.example              # Environment variables template
+├── .gitignore
+├── app/
+│   ├── __init__.py
+│   ├── config.py             # Pydantic settings
+│   ├── db_client.py          # PostgreSQL connection & queries
+│   └── model_manager.py      # MLflow & sklearn logic
+├── scripts/
+│   └── warmup_training.py    # Script untuk initial training dari CSV
+└── data/
+    └── COIN_stock_data.csv   # Dataset Kaggle untuk warmup
+
+src/k8s/ml-engine/
+└── deployment.yaml            # Kubernetes deployment untuk ml-engine
+
+src/k8s/mlflow/
+└── deployment.yaml            # Kubernetes deployment untuk MLflow
+
+
+================================================================================
+FILE YANG DIMODIFIKASI
+================================================================================
+
+1. docker-compose.yml
+   - Tambah service: mlflow, ml-engine
+   - Tambah volumes: mlflow-artifacts, ml-models
+   - Update frontend: depends_on ml-engine, VITE_API_BASE_URL -> 8004
+   - inference-service: ditambah profile "legacy" (deprecated)
+
+2. docker/postgres/init.sql
+   - Tambah: CREATE DATABASE mlflow;
+
+3. src/frontend/src/lib/api.ts
+   - Default API_BASE_URL: 8001 -> 8004
+
+4. src/frontend/.env.example
+   - VITE_API_BASE_URL: 8001 -> 8004 (ml-engine)
+
+5. src/k8s/frontend.yaml
+   - Tambah env: VITE_API_BASE_URL pointing ke ml-engine-service
+
+6. src/k8s/kustomization.yaml
+   - Tambah resources: ml-engine, mlflow deployments
+
+7. scripts/dev-local.ps1
+   - Tambah option: ml-engine untuk local development
+
+
+================================================================================
+ENDPOINT API ML-ENGINE (PORT 8004)
+================================================================================
+
+GET  /health           - Health check (compatible dengan frontend)
+GET  /ready            - Readiness probe
+GET  /config           - Get model configuration (compatible dengan frontend)
+GET  /predict          - Get prediction (compatible dengan frontend) ⭐
+POST /predict/advanced - Advanced prediction dengan options
+POST /retrain          - Retrain model dari database
+POST /warmup           - Initial training dari CSV file
+GET  /model/info       - Info model yang loaded
+POST /model/load       - Load model dari local/MLflow
+
+
+================================================================================
+INTEGRASI ANTAR SERVICE
+================================================================================
+
+SEBELUM (Tidak Terintegrasi):
+-----------------------------
+Frontend (3000) ──→ inference-service (8001) ──→ PostgreSQL
+                         │
+                    [SMA only, no ML]
+
+ml-engine (8004) ──→ PostgreSQL ──→ MLflow (5000)
+    │
+[Terpisah, tidak konek ke FE]
+
+
+SESUDAH (Terintegrasi):
+-----------------------
+                    ┌─────────────────────────────────────┐
+                    │          DATA PIPELINE              │
+                    │                                     │
+Coinbase ──→ Ingestion (8002) ──→ Kafka ──→ Processing (8003)
+                                                │
+                                                ▼
+┌───────────────────────────────────────────────────────────┐
+│                    ML PIPELINE                             │
+│                                                           │
+│   PostgreSQL ──→ ml-engine (8004) ←──→ MLflow (5000)     │
+│       │              │                                    │
+│       │              │ /predict, /retrain, /warmup        │
+│       │              ▼                                    │
+│       │         Frontend (3000) ⭐                        │
+│       │                                                   │
+│       └── inference-service (8001) [DEPRECATED]          │
+└───────────────────────────────────────────────────────────┘
+
+
+================================================================================
+CARA MENJALANKAN
+================================================================================
+
+Option 1: Docker Compose (Full Stack)
+-------------------------------------
+cd kokops
+docker compose up -d
+
+Services yang jalan:
+- postgres (5434)
+- kafka, zookeeper
+- ingestion-service (8002)
+- processing-service (8003)
+- ml-engine (8004) ⭐
+- mlflow (5000)
+- frontend (3000)
+- kafka-ui (8080)
+- superset (8088)
+
+
+Option 2: Local Development (ML Engine saja)
+--------------------------------------------
+# Start infrastructure
+docker compose up -d postgres
+
+# Run ml-engine locally
+cd src/ml-engine
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+
+# Set environment
+$env:DATABASE_URL = "postgresql://kokops:kokops_dev@localhost:5434/kokops"
+$env:MLFLOW_TRACKING_URI = "http://localhost:5000"
+
+# Warmup training (initial model)
+python scripts/warmup_training.py --csv data/COIN_stock_data.csv
+
+# Run service
+uvicorn main:app --host 0.0.0.0 --port 8004 --reload
+
+
+Option 3: PowerShell Script
+---------------------------
+.\scripts\dev-local.ps1 ml-engine
+
+
+================================================================================
+TESTING
+================================================================================
+
+# Health check
+curl http://localhost:8004/health
+
+# Get config
+curl http://localhost:8004/config
+
+# Get prediction (frontend compatible)
+curl http://localhost:8004/predict
+
+# Warmup training
+curl -X POST http://localhost:8004/warmup
+
+# Retrain dari database
+curl -X POST http://localhost:8004/retrain -H "Content-Type: application/json" -d '{"log_to_mlflow": true}'
+
+
+================================================================================
+SERVICE PORTS
+================================================================================
+
+| Service            | Port  | Status      |
+|--------------------|-------|-------------|
+| Frontend           | 3000  | Active      |
+| ml-engine          | 8004  | Active ⭐   |
+| MLflow             | 5000  | Active      |
+| inference-service  | 8001  | DEPRECATED  |
+| ingestion-service  | 8002  | Active      |
+| processing-service | 8003  | Active      |
+| PostgreSQL         | 5434  | Active      |
+| Kafka              | 29092 | Active      |
+| Kafka UI           | 8080  | Active      |
+| Superset           | 8088  | Active      |
+
+
+================================================================================
+CATATAN PENTING
+================================================================================
+
+1. inference-service TIDAK DIHAPUS, hanya deprecated
+   - Masih bisa dijalankan dengan: docker compose --profile legacy up
+   - Berguna untuk fallback jika ml-engine bermasalah
+
+2. Frontend TIDAK PERLU DIUBAH kodenya
+   - ml-engine endpoint compatible dengan format yang diharapkan frontend
+   - Hanya URL yang berubah dari 8001 ke 8004
+
+3. MLflow butuh database terpisah
+   - Sudah ditambahkan di init.sql: CREATE DATABASE mlflow;
+
+4. Model akan tersimpan di:
+   - Local: src/ml-engine/models/
+   - MLflow: mlflow-artifacts volume
+
+5. Warmup data (COIN_stock_data.csv)
+   - Di-mount ke container: /app/data/
+   - Berisi historical COIN stock data dari Kaggle
+
+
+================================================================================
+AUTHOR
+================================================================================
+
+MLOps Role - IF4054 Pengoperasian Sistem Perangkat Lunak
+Institut Teknologi Bandung
+December 26, 2025
