@@ -45,6 +45,9 @@ HTTP_HEADERS = {
 # Talisman enforces strict CSP which blocks cross-origin iframe embedding
 TALISMAN_ENABLED = False
 
+# Disable CSP warning
+CONTENT_SECURITY_POLICY_WARNING = False
+
 # Session cookie settings for cross-origin requests
 SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_SECURE = False
