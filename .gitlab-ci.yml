@@ -129,7 +129,7 @@ test-frontend:
 
 test-ingestion-service:
   stage: test
-  image: python:3.11-slim
+  image: python:3.11
   needs:
     - build-ingestion-service
   before_script:
@@ -147,7 +147,7 @@ test-ingestion-service:
 
 test-processing-service:
   stage: test
-  image: python:3.11-slim
+  image: python:3.11
   needs:
     - build-processing-service
   before_script:
@@ -165,7 +165,7 @@ test-processing-service:
 
 test-inference-service:
   stage: test
-  image: python:3.11-slim
+  image: python:3.11
   needs:
     - build-inference-service
   before_script:
