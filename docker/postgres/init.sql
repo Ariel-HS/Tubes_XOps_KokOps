@@ -1,3 +1,6 @@
+-- Create MLflow database for model tracking
+CREATE DATABASE mlflow;
+
 -- OHLC Candles Table
 CREATE TABLE IF NOT EXISTS ohlc_candles (
     id SERIAL PRIMARY KEY,

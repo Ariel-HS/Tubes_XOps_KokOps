@@ -1,7 +1,8 @@
 import axios from "axios";
 
+// Changed from inference-service (8001) to ml-engine (8004)
 const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:8001";
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:8004";
 
 export interface PredictionResponse {
   product_id: string;

@@ -1,0 +1,102 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ml-engine
+  labels:
+    app: ml-engine
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ml-engine
+  template:
+    metadata:
+      labels:
+        app: ml-engine
+    spec:
+      containers:
+        - name: ml-engine
+          image: gitlab.informatika.org:4567/xops-group-5/kokops/ml-engine:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8004
+          env:
+            - name: HOST
+              value: "0.0.0.0"
+            - name: PORT
+              value: "8004"
+            - name: SERVICE_NAME
+              value: "ml-engine"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: db-secrets
+                  key: DATABASE_URL
+            - name: MLFLOW_TRACKING_URI
+              value: "http://mlflow-service:5000"
+            - name: MLFLOW_EXPERIMENT_NAME
+              value: "cryzen-crypto-prediction"
+            - name: MODEL_NAME
+              value: "cryzen-signal-model"
+            - name: SMA_SHORT_WINDOW
+              value: "5"
+            - name: SMA_LONG_WINDOW
+              value: "20"
+            - name: MIN_CANDLES_REQUIRED
+              value: "20"
+            - name: DEFAULT_PRODUCT_ID
+              value: "BTC-USD"
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8004
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8004
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          volumeMounts:
+            - name: ml-models
+              mountPath: /app/models
+      volumes:
+        - name: ml-models
+          persistentVolumeClaim:
+            claimName: ml-models-pvc
+      imagePullSecrets:
+        - name: gitlab-registry-secret
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ml-engine-service
+  labels:
+    app: ml-engine
+spec:
+  type: ClusterIP
+  ports:
+    - port: 8004
+      targetPort: 8004
+      protocol: TCP
+  selector:
+    app: ml-engine
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ml-models-pvc
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
