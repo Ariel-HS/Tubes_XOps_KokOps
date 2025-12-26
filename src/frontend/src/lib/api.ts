@@ -1,8 +1,23 @@
 import axios from "axios";
 
+// Runtime environment (from env-config.js) takes precedence over build-time Vite variables
+declare global {
+  interface Window {
+    ENV?: {
+      VITE_API_BASE_URL?: string;
+      VITE_SUPERSET_URL?: string;
+      VITE_SUPERSET_DASHBOARD_ID?: string;
+      VITE_SUPERSET_CHART_ID?: string;
+      VITE_ENABLE_MOCK_DATA?: string;
+    };
+  }
+}
+
 // Changed from inference-service (8001) to ml-engine (8004)
 const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:8004";
+  window.ENV?.VITE_API_BASE_URL ||
+  import.meta.env.VITE_API_BASE_URL ||
+  "http://localhost:8004";
 
 export interface PredictionResponse {
   product_id: string;

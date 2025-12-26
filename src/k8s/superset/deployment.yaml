@@ -1,0 +1,87 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: superset
+  labels:
+    app: superset
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: superset
+  template:
+    metadata:
+      labels:
+        app: superset
+    spec:
+      initContainers:
+        - name: superset-init
+          image: apache/superset:3.1.0
+          command:
+            - /bin/bash
+            - -c
+            - |
+              superset db upgrade &&
+              superset fab create-admin --username admin --firstname Admin --lastname User --email admin@kokops.local --password admin || true &&
+              superset init
+          env:
+            - name: SUPERSET_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: superset-secret
+                  key: secret-key
+          volumeMounts:
+            - name: superset-config
+              mountPath: /app/pythonpath/superset_config.py
+              subPath: superset_config.py
+            - name: superset-data
+              mountPath: /app/superset_home
+      containers:
+        - name: superset
+          image: apache/superset:3.1.0
+          ports:
+            - containerPort: 8088
+          env:
+            - name: SUPERSET_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: superset-secret
+                  key: secret-key
+            - name: GUEST_TOKEN_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: superset-secret
+                  key: guest-token-secret
+          volumeMounts:
+            - name: superset-config
+              mountPath: /app/pythonpath/superset_config.py
+              subPath: superset_config.py
+            - name: superset-data
+              mountPath: /app/superset_home
+          command:
+            - superset
+            - run
+            - -h
+            - "0.0.0.0"
+            - -p
+            - "8088"
+            - --with-threads
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8088
+            initialDelaySeconds: 60
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8088
+            initialDelaySeconds: 30
+            periodSeconds: 10
+      volumes:
+        - name: superset-config
+          configMap:
+            name: superset-config
+        - name: superset-data
+          persistentVolumeClaim:
+            claimName: superset-pvc

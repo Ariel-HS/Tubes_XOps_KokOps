@@ -33,7 +33,7 @@ flowchart TB
         end
         
         subgraph "MLOps"
-            INF[Inference Service<br/>FastAPI + ML Model]
+            MLE[ML Engine<br/>FastAPI + ML Model]
             MLF[MLflow<br/>Model Registry]
             N8N[n8n<br/>Workflow Automation]
         end
@@ -45,13 +45,13 @@ flowchart TB
     PROC --> PG
     
     USER -->|"NodePort"| FE
-    FE -->|"Internal API Call"| INF
+    FE -->|"Internal API Call"| MLE
     FE -->|"Embed iframe"| SS
     
-    INF --> PG
-    INF --> MLF
+    MLE --> PG
+    MLE --> MLF
     SS --> PG
-    N8N --> INF
+    N8N --> MLE
     N8N --> MLF
 ```
 
@@ -63,7 +63,7 @@ flowchart TB
 |---------|------|------------|
 | **Ingestion** | Coinbase WebSocket → Kafka producer | Python, confluent-kafka |
 | **Processing** | Kafka consumer → OHLC aggregation → PostgreSQL | Python, confluent-kafka, SQLAlchemy |
-| **Inference** | ML predictions, model serving, retraining endpoint | FastAPI, scikit-learn, MLflow |
+| **ML Engine** | ML predictions, model serving, retraining endpoint | FastAPI, scikit-learn, MLflow |
 | **Frontend** | Dashboard with embedded Superset iframe | React, TypeScript, TailwindCSS |
 | **Superset** | OHLC visualization (embedded in Frontend) | Apache Superset |
 | **n8n** | Retraining workflow orchestration | n8n |
@@ -77,7 +77,7 @@ Services are exposed via **NodePort** instead of Ingress. This allows direct bro
 | Service | Type | Port | Access Method |
 |---------|------|------|---------------|
 | **Frontend** | NodePort | 30080 | `minikube service frontend` |
-| **Inference Service** | ClusterIP | 8000 | Internal: `http://inference-service:8000` |
+| **ML Engine** | ClusterIP | 8004 | Internal: `http://ml-engine-service:8004` |
 | **Superset** | NodePort | 30088 | `minikube service superset` |
 | **PostgreSQL** | ClusterIP | 5432 | Internal only |
 | **Kafka** | ClusterIP | 9092 | Internal only |
@@ -87,7 +87,7 @@ Services are exposed via **NodePort** instead of Ingress. This allows direct bro
 **Key Points:**
 
 - **Frontend** is exposed externally via NodePort for user access
-- **Inference Service** uses ClusterIP; Frontend calls it using Kubernetes internal DNS (`http://inference-service:8000/api/predict`)
+- **ML Engine** uses ClusterIP; Frontend calls it using Kubernetes internal DNS (`http://ml-engine-service:8004/predict`)
 - **Superset** is exposed via NodePort so the Frontend can embed it in an iframe using the external URL
 
 ---
@@ -123,7 +123,7 @@ sequenceDiagram
 3. Processing consumes from Kafka
 4. Processing → OHLC candles → PostgreSQL (1-minute aggregation)
 5. User accesses Frontend via NodePort
-6. Frontend calls Inference Service → ML prediction (Buy/Sell/Hold)
+6. Frontend calls ML Engine → ML prediction (Buy/Sell/Hold)
 7. Frontend embeds Superset iframe → OHLC visualization
 8. Superset reads PostgreSQL → Renders charts
 ```

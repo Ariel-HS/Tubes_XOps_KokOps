@@ -24,8 +24,13 @@ const AVAILABLE_PRODUCTS = [
 ];
 
 const SUPERSET_URL =
-  import.meta.env.VITE_SUPERSET_URL || "http://localhost:8088";
-const SUPERSET_DASHBOARD_ID = import.meta.env.VITE_SUPERSET_DASHBOARD_ID || "";
+  window.ENV?.VITE_SUPERSET_URL ||
+  import.meta.env.VITE_SUPERSET_URL ||
+  "http://localhost:8088";
+const SUPERSET_DASHBOARD_ID =
+  window.ENV?.VITE_SUPERSET_DASHBOARD_ID ||
+  import.meta.env.VITE_SUPERSET_DASHBOARD_ID ||
+  "";
 
 export default function DashboardPage() {
   const [prediction, setPrediction] = useState<PredictionResponse | null>(null);

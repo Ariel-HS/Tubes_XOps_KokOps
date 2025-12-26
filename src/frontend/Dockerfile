@@ -1,7 +1,7 @@
 # Frontend Dockerfile
 
 # Stage 1: Build
-FROM node:20-alpine as builder
+FROM node:20-alpine AS builder
 
 WORKDIR /app
 
@@ -26,6 +26,13 @@ COPY nginx.conf /etc/nginx/conf.d/default.conf
 # Copy built assets from builder stage
 COPY --from=builder /app/dist /usr/share/nginx/html
 
+# Copy runtime environment script
+COPY runtime-env.sh /docker-entrypoint.d/40-runtime-env.sh
+RUN chmod +x /docker-entrypoint.d/40-runtime-env.sh
+
+# Create placeholder env-config.js for development
+RUN echo 'window.ENV = {};' > /usr/share/nginx/html/env-config.js
+
 # Expose port
 EXPOSE 80
 
@@ -33,5 +40,6 @@ EXPOSE 80
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD wget --no-verbose --tries=1 --spider http://localhost:80/ || exit 1
 
-# Nginx runs
+# Nginx docker-entrypoint runs scripts in /docker-entrypoint.d/ before starting
 CMD ["nginx", "-g", "daemon off;"]
+

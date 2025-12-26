@@ -21,12 +21,12 @@ spec:
               value: "1"
           envFrom:
             - configMapRef:
-                name: ingestion-service-config
+                name: processing-service-config
 ---
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: ingestion-service-config
+  name: processing-service-config
 data:
   HOST: "0.0.0.0"
   PORT: "8003"
