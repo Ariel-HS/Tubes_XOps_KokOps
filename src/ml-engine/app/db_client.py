@@ -129,6 +129,64 @@ class DatabaseClient:
             logger.error(f"Database health check failed: {e}")
             return False
 
+    def save_prediction(
+        self,
+        product_id: str,
+        timestamp: str,
+        signal: str,
+        confidence: float,
+        price: float,
+        sma_short: float = None,
+        sma_long: float = None,
+        model_version: str = None
+    ) -> bool:
+        """
+        Save prediction to database
+        
+        Args:
+            product_id: Trading pair (e.g., 'BTC-USD')
+            timestamp: Prediction timestamp
+            signal: BUY, SELL, or HOLD
+            confidence: Model confidence score
+            price: Current price
+            sma_short: Short SMA value
+            sma_long: Long SMA value
+            model_version: Model version string
+            
+        Returns:
+            True if saved successfully
+        """
+        query = text("""
+            INSERT INTO predictions (product_id, timestamp, signal, confidence, price, sma_short, sma_long, model_version)
+            VALUES (:product_id, :timestamp, :signal, :confidence, :price, :sma_short, :sma_long, :model_version)
+            ON CONFLICT (product_id, timestamp) DO UPDATE SET
+                signal = EXCLUDED.signal,
+                confidence = EXCLUDED.confidence,
+                price = EXCLUDED.price,
+                sma_short = EXCLUDED.sma_short,
+                sma_long = EXCLUDED.sma_long,
+                model_version = EXCLUDED.model_version
+        """)
+        
+        try:
+            with self.engine.connect() as conn:
+                conn.execute(query, {
+                    "product_id": product_id,
+                    "timestamp": timestamp,
+                    "signal": signal.upper(),
+                    "confidence": confidence,
+                    "price": price,
+                    "sma_short": sma_short,
+                    "sma_long": sma_long,
+                    "model_version": model_version
+                })
+                conn.commit()
+            logger.info(f"Saved prediction: {product_id} {signal} @ {timestamp}")
+            return True
+        except Exception as e:
+            logger.error(f"Error saving prediction: {e}")
+            return False
+
 
 # Singleton instance
 db_client = DatabaseClient()

@@ -184,11 +184,18 @@ services:
       # CORS for frontend embedding
       ENABLE_CORS: "true"
       CORS_OPTIONS: '{"supports_credentials": true, "allow_headers": ["*"], "resources": ["/*"], "origins": ["*"]}'
+      # PostgreSQL connection for auto-setup
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:-kokops}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kokops_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-kokops}
     ports:
       - "8088:8088"
     volumes:
       - superset-data:/app/superset_home
       - ./docker/superset/superset_config.py:/app/pythonpath/superset_config.py
+      - ./docker/superset/init_superset.sh:/app/init_superset.sh
     networks:
       - kokops-network
     command: >
@@ -196,6 +203,7 @@ services:
         superset db upgrade &&
         superset fab create-admin --username admin --firstname Admin --lastname User --email admin@kokops.local --password admin || true &&
         superset init &&
+        (sleep 20 && bash /app/init_superset.sh > /tmp/init_superset.log 2>&1 &) &&
         superset run -h 0.0.0.0 -p 8088 --with-threads --reload
       "
     restart: unless-stopped

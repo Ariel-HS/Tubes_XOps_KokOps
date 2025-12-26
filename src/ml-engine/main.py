@@ -277,17 +277,37 @@ async def predict_get(product_id: Optional[str] = None):
     else:
         result = model_manager.predict_sma(df)
     
+    # Get prediction details
+    signal = result.get("signal", "HOLD")
+    confidence = result.get("confidence", 0.0)
+    price = result.get("current_price", 0.0)
+    sma_short = result.get("sma_short", 0.0) or 0.0
+    sma_long = result.get("sma_long", 0.0) or 0.0
+    timestamp = result.get("timestamp", datetime.now().isoformat())
+    
+    # Save prediction to database for Superset visualization
+    db_client.save_prediction(
+        product_id=product_id,
+        timestamp=timestamp,
+        signal=signal,
+        confidence=confidence,
+        price=price,
+        sma_short=sma_short,
+        sma_long=sma_long,
+        model_version="ml-engine-v1.0"
+    )
+    
     # Format response for frontend compatibility
     return PredictResponse(
         product_id=product_id,
-        signal=result.get("signal", "HOLD"),
-        confidence=result.get("confidence", 0.0),
-        price=result.get("current_price", 0.0),
-        sma_short=result.get("sma_short", 0.0) or 0.0,
-        sma_long=result.get("sma_long", 0.0) or 0.0,
+        signal=signal,
+        confidence=confidence,
+        price=price,
+        sma_short=sma_short,
+        sma_long=sma_long,
         model_version="ml-engine-v1.0",
         candle_count=len(df),
-        timestamp=result.get("timestamp", datetime.now().isoformat()),
+        timestamp=timestamp,
         method=result.get("method"),
         probabilities=result.get("probabilities"),
         message=result.get("message")
